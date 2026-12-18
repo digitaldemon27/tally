@@ -12,14 +12,14 @@ export const revokeBuddyController = async (req, res) => {
     try {
         const pairing = await BuddyPairing.findOne({
             identityId,
-            status: "active",
+            status: req.query.pending === 'true' ? 'pending' : 'active',
             $or: [{ ownerUserId: userId }, { buddyUserId: userId }]
         });
 
         if (!pairing) {
             return res.status(404).json({
                 success: false,
-                message: "Active buddy pairing not found"
+                message: "Buddy pairing not found"
             });
         }
 
@@ -30,17 +30,19 @@ export const revokeBuddyController = async (req, res) => {
         const identityName = identity ? identity.name : "an identity";
 
         // Soft delete pairing — preserve nudge history and change status to 'revoked'
-        pairing.status = "revoked";
-        await pairing.save();
-
-        // Notify the other party
-        if (otherPartyId) {
-          await Notification.create({
-            userId: otherPartyId,
-            message: `Your buddy pairing for "${identityName}" has ended.`,
-            read: false
-          });
-        }
+        await BuddyPairing.db.transaction(async session => {
+            const changed = await BuddyPairing.updateOne(
+                { _id: pairing._id, status: pairing.status },
+                { $set: {status: 'revoked'} }, {session}
+            );
+            if (changed.modifiedCount && otherPartyId) {
+                await Notification.create([{
+                    userId: otherPartyId,
+                    message: `Your buddy pairing for "${identityName}" has ended.`,
+                    read: false
+                }], {session});
+            }
+        });
 
         return res.status(200).json({
             success: true,

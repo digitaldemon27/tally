@@ -9,10 +9,10 @@ export const deleteBulkEntriesController = async (req, res) => {
     const today = req.todayForUser; // Midnight UTC of today in user's timezone
 
     // Validate that entryIds is a non-empty array
-    if (!entryIds || !Array.isArray(entryIds) || entryIds.length === 0) {
+    if (!entryIds || !Array.isArray(entryIds) || entryIds.length === 0 || entryIds.length > 100) {
         return res.status(400).json({
             success: false,
-            message: "entryIds must be a non-empty array"
+            message: "entryIds must contain 1 to 100 items"
         });
     }
 

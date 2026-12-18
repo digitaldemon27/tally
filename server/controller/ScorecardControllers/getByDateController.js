@@ -1,3 +1,4 @@
+import { page } from "../../utils/page.js";
 import ScorecardEntry from "../../schema/ScorecardEntry.js";
 import User from "../../schema/userSchema.js";
 import { getDateInUserTimezoneUTC } from "../../utils/getUserMidnightUTC.js";
@@ -50,9 +51,9 @@ export const getByDateController = async (req, res) => {
         }
 
         // Step 7: Fetch entries for that date, sorted ascending by creation time
-        const entries = await ScorecardEntry
+        const entries = await page(ScorecardEntry
             .find({ userId, date: parsedDate })
-            .sort({ createdAt: 1 });
+            , req, res);
 
         return res.status(200).json({
             success: true,

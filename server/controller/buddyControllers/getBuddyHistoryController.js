@@ -1,3 +1,4 @@
+import { page } from "../../utils/page.js";
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
 import Identity from "../../schema/identitySchema.js";
 
@@ -15,16 +16,15 @@ export const getBuddyHistoryController = async (req, res) => {
             });
         }
 
-        const pairings = await BuddyPairing.find({ ownerUserId, identityId })
-            .populate("buddyUserId", "username email")
-            .sort({ createdAt: -1 });
+        const pairings = await page(BuddyPairing.find({ ownerUserId, identityId })
+            .populate("buddyUserId", "username"), req, res, -1);
 
         const history = pairings.map(p => ({
             pairingId: p._id,
             identityId: p.identityId,
             buddyUserId: p.buddyUserId?._id || p.buddyUserId,
             buddyUsername: p.buddyUserId?.username || "Invited Buddy",
-            status: p.status, // "pending", "active", "revoked"
+            status: p.status === "pending" && !(p.expiresAt > new Date()) ? "expired" : p.status, // "pending", "active", "revoked"
             pairedAt: p.createdAt,
             updatedAt: p.updatedAt
         }));

@@ -1,9 +1,6 @@
 import { validateObjectId } from "../../utils/validation.js";
 import { getVoteSummaryForHabit } from "../../utils/voteSummaryUtil.js";
 
-// this controller still uses server-UTC date ranges (last 7 / last 30 days) and passes server-UTC today to computeMissedYesterday.
-// Making rolling windows timezone-aware is a separate, harder problem — needs a follow-up pass once single-day timezone handling is confirmed working.
-
 // GET /votes/summary
 export const getVoteSummary = async (req, res) => {
     const { habitId } = req.query;
@@ -20,8 +17,8 @@ export const getVoteSummary = async (req, res) => {
     if (!validateObjectId(habitId, res, "habit")) return;
 
     try {
-        // delegate to the shared util — pass req.todayForUser from requireTimezone
-        const summary = await getVoteSummaryForHabit(habitId, userId, req.todayForUser);
+        // delegate to the shared util — pass req.timezone from requireTimezone
+        const summary = await getVoteSummaryForHabit(habitId, userId, req.timezone);
 
         // util returns null if the habit wasn't found or doesn't belong to this user
         if (!summary) {

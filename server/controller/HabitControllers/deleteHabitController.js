@@ -10,10 +10,10 @@ export const deleteBulkHabits = async (req, res) => {
     const userId = req.user.userId || req.user.id;
 
     // validate that habitIds is a non-empty array
-    if (!habitIds || !Array.isArray(habitIds) || habitIds.length === 0) {
+    if (!habitIds || !Array.isArray(habitIds) || habitIds.length === 0 || habitIds.length > 100) {
         return res.status(400).json({
             success: false,
-            message: "habitIds must be a non-empty array"
+            message: "habitIds must contain 1 to 100 items"
         });
     }
 

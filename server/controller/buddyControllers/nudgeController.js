@@ -1,3 +1,4 @@
+import { page } from "../../utils/page.js";
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
 import NudgeMessage from "../../schema/nudgeMessageSchema.js";
 
@@ -47,20 +48,14 @@ export const getReceivedNudgesController = async (req, res) => {
     const receiverId = req.user.id || req.user.userId;
 
     try {
-        const rawMessages = await NudgeMessage
-            .find({ receiverId, identityId })
-            .populate("senderId", "username")
-            .sort({ createdAt: -1 });
-
-        const pairings = await BuddyPairing.find({ ownerUserId: receiverId, identityId }).populate("buddyUserId", "username");
-
+        const rawMessages = await page(NudgeMessage.find({ receiverId, identityId })
+            .populate("senderId", "username"), req, res, -1);
+        const active = await BuddyPairing.findOne({ownerUserId: receiverId, identityId, status: 'active'})
+            .select('buddyUserId').lean();
         const messages = rawMessages.map(msg => {
-            const msgObj = msg.toObject();
+            const msgObj = msg;
             const senderIdStr = (msg.senderId?._id || msg.senderId)?.toString();
-            const matchingPairing = pairings.find(p => {
-                const bId = p.buddyUserId?._id ? p.buddyUserId._id.toString() : p.buddyUserId?.toString();
-                return bId === senderIdStr;
-            });
+            const matchingPairing = active && String(active.buddyUserId) === senderIdStr;
 
             return {
                 _id: msgObj._id,
@@ -69,7 +64,7 @@ export const getReceivedNudgesController = async (req, res) => {
                 senderUsername: msg.senderId?.username || "Past Buddy",
                 message: msgObj.message,
                 createdAt: msgObj.createdAt,
-                pairingStatus: matchingPairing ? matchingPairing.status : "revoked"
+                pairingStatus: matchingPairing ? "active" : "revoked"
             };
         });
 

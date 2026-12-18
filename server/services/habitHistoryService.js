@@ -71,7 +71,7 @@ function computeActiveWindows(calendar, todayStr) {
 
 /**
  * buildHabitHistory — single-query service.
- * One $facet aggregation: all-time count + last-84-days logs.
+ * One $facet aggregation: all-time count + last-60-days logs.
  * Everything else is computed in memory.
  * Returns UI-ready DTO or null (not found / not owned).
  */
@@ -82,34 +82,24 @@ export const buildHabitHistory = async (habitId, userId, timezone = null) => {
   const habitObjectId = new mongoose.Types.ObjectId(habitId);
   const userObjectId  = new mongoose.Types.ObjectId(userId);
 
-  // Compute "today" in the user's timezone if provided, else fall back to server UTC.
-  // The vote storage uses getUserMidnightUTC(timezone) so the stored UTC date corresponds
-  // to midnight in the user's local timezone. We must match that offset when computing
-  // which calendar date is "today".
-  let today;
-  if (timezone) {
-    const dt = DateTime.now().setZone(timezone);
-    if (dt.isValid) {
-      // User's today as a UTC Date at the right timezone-midnight offset
-      today = dt.startOf('day').toUTC().toJSDate();
-    } else {
-      today = toUTCMidnight(new Date());
-    }
-  } else {
-    today = toUTCMidnight(new Date());
-  }
+  // Use UTC dates as calendar labels only. Query boundaries remain local instants.
+  const local = DateTime.now().setZone(timezone || 'UTC').startOf('day');
+  if (!local.isValid) throw Error('Invalid timezone');
+  const label = date => new Date(date.toISODate() + 'T00:00:00Z');
+  const today = label(local);
   const calendarStart = addDays(today, -(CALENDAR_DAYS - 1));
   const sixtyDaysAgo  = addDays(today, -59);
   const thirtyDaysAgo = addDays(today, -29);
 
   // ── Single aggregation ──────────────────────────────────────────────────────
   const [agg] = await HabitLog.aggregate([
-    { $match: { habitId: habitObjectId, userId: userObjectId } },
+    { $match: { habitId: habitObjectId, userId: userObjectId,
+        ...(habit.totalVotes == null ? {} : {date: {$gte: local.minus({days: 59}).toJSDate()}}) } },
     {
       $facet: {
         totalCount: [{ $count: "n" }],
         recentLogs: [
-          { $match: { date: { $gte: calendarStart } } },
+          { $match: { date: { $gte: local.minus({days: 59}).toJSDate(), $lt: local.plus({days: 1}).toJSDate() } } },
           { $project: { date: 1, note: 1, _id: 0 } },
           { $sort: { date: 1 } }
         ]
@@ -117,31 +107,20 @@ export const buildHabitHistory = async (habitId, userId, timezone = null) => {
     }
   ]);
 
-  const totalVotes = agg?.totalCount?.[0]?.n ?? 0;
+  const totalVotes = habit.totalVotes ?? agg?.totalCount?.[0]?.n ?? 0;
   const recentLogs = agg?.recentLogs ?? [];
 
   // O(1) lookup structures
   const completedSet = new Set();
   const noteMap      = {};
   for (const log of recentLogs) {
-    const ds = formatDate(new Date(log.date));
+    log.date = label(DateTime.fromJSDate(log.date, {zone: local.zoneName}));
+    const ds = formatDate(log.date);
     completedSet.add(ds);
     if (log.note) noteMap[ds] = log.note;
   }
 
-  // Normalize createdAt using the same timezone offset as today.
-  // toUTCMidnight gives UTC midnight of the creation date, but if we're using
-  // timezone-aware today (e.g. IST midnight), we must also normalize createdAt
-  // to midnight IN THAT TIMEZONE. Otherwise a habit created today shows as pre-creation.
-  let createdAt;
-  if (timezone) {
-    const dtCreated = DateTime.fromJSDate(habit.createdAt).setZone(timezone);
-    createdAt = dtCreated.isValid
-      ? dtCreated.startOf('day').toUTC().toJSDate()
-      : toUTCMidnight(habit.createdAt);
-  } else {
-    createdAt = toUTCMidnight(habit.createdAt);
-  }
+  const createdAt = label(DateTime.fromJSDate(habit.createdAt, {zone: local.zoneName}));
   const todayStr          = formatDate(today);
   const daysSinceCreation = Math.max(0, Math.floor((today.getTime() - createdAt.getTime()) / MS_PER_DAY));
 

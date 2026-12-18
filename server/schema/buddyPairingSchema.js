@@ -17,7 +17,9 @@ const buddyPairingSchema = new mongoose.Schema({
         ref: "User",
         default: null // null while pending, set when the buddy claims the link
     },
+    expiresAt: Date,
     token: {
+        select: false,
         type: String,
         required: [true, "Token is required"] // random string used in the shareable claim link
     },
@@ -34,14 +36,15 @@ const buddyPairingSchema = new mongoose.Schema({
 // Partial unique index: allows only one non-revoked pairing (pending OR active) per owner+identity, while preserving revoked history.
 buddyPairingSchema.index(
     { ownerUserId: 1, identityId: 1 },
-    { unique: true, partialFilterExpression: { status: { $ne: "revoked" } } }
+    { unique: true, partialFilterExpression: { status: { $in: ["pending", "active"] } } }
 );
 
 // lookup key for the claim endpoint
 buddyPairingSchema.index({ token: 1 }, { unique: true });
 
 // supports the buddy's dashboard query (GET /api/buddy) — read-heavy relative to how rarely pairings are created
-buddyPairingSchema.index({ buddyUserId: 1 });
+buddyPairingSchema.index({ buddyUserId: 1, status: 1, _id: 1 });
+buddyPairingSchema.index({ ownerUserId: 1, identityId: 1, _id: -1 });
 
 const BuddyPairing = clusterConnection.model("BuddyPairing", buddyPairingSchema);
 export default BuddyPairing;

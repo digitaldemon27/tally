@@ -1,9 +1,9 @@
 import express from "express";
 import validate from "../middleware/validate.js";
-import { authenticateJWT } from "../Middleware/authenticate.js";
+import { authenticateJWT } from "../middleware/authenticate.js";
 import { habitNameSchema } from "../validators/habitValidator.js";
 import { createHabitController } from "../controller/HabitControllers/createHabitController.js";
-import { validateObjectId } from "../Middleware/validateObjectId.js";
+import { validateObjectId } from "../middleware/validateObjectId.js";
 import { getHabitById } from "../controller/HabitControllers/getHabitByIdController.js";
 import { getAllUserHabits } from "../controller/HabitControllers/getAllHabitsController.js";
 import { deleteBulkHabits } from "../controller/HabitControllers/deleteHabitController.js";

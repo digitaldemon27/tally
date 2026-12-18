@@ -1,4 +1,4 @@
-import HabitLog from "../../schema/habitLogSchema.js";
+import { removeVote } from "../../services/voteWrites.js";
 
 // DELETE /votes/:id
 export const deleteVote = async (req, res) => {
@@ -8,7 +8,7 @@ export const deleteVote = async (req, res) => {
 
     try {
         //single atomic operation that simultaneously verifies the user's ownership of the vote and deletes it
-        const deletedVote = await HabitLog.findOneAndDelete({ _id: voteId, userId });
+        const deletedVote = await removeVote({ _id: voteId, userId });
 
         if (!deletedVote) {
             return res.status(404).json({
@@ -45,7 +45,7 @@ export const deleteTodayVote = async (req, res) => {
     }
 
     try {
-        const deletedVote = await HabitLog.findOneAndDelete({ userId, habitId, date });
+        const deletedVote = await removeVote({ userId, habitId, date });
 
         if (!deletedVote) {
             return res.status(404).json({

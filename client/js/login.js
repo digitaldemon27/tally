@@ -5,7 +5,8 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   if (getAuthToken()) {
-    window.location.href = 'dashboard.html';
+    window.location.href = sessionStorage.getItem('pendingBuddy')
+          ? 'buddy-claim.html?token=' + encodeURIComponent(sessionStorage.getItem('pendingBuddy')) : 'dashboard.html';
     return;
   }
   initLoginForm();
@@ -152,7 +153,8 @@ function initLoginForm() {
 
       if (data && data.accessToken) {
         setAuthToken(data.accessToken);
-        window.location.href = 'dashboard.html';
+        window.location.href = sessionStorage.getItem('pendingBuddy')
+          ? 'buddy-claim.html?token=' + encodeURIComponent(sessionStorage.getItem('pendingBuddy')) : 'dashboard.html';
       } else {
         throw new Error(data.message || 'Incorrect username/email or password.');
       }

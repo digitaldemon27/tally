@@ -1,3 +1,4 @@
+import { page } from "../../utils/page.js";
 import ScorecardEntry from "../../schema/ScorecardEntry.js";
 
 // GET /scorecard/today
@@ -9,9 +10,9 @@ export const getTodayController = async (req, res) => {
 
     try {
         // Fetch all of today's entries, sorted by when they were created so they appear in log order
-        const entries = await ScorecardEntry
+        const entries = await page(ScorecardEntry
             .find({ userId, date: todayNormalized })
-            .sort({ createdAt: 1 });
+            , req, res);
 
         // Fetch the user's account creation date to restrict historical navigation in the UI
         const User = (await import("../../schema/userSchema.js")).default;

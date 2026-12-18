@@ -1,3 +1,4 @@
+import { cursor, finishPage, pageSize } from "../../utils/page.js";
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
 import mongoose from "mongoose";
 
@@ -8,7 +9,9 @@ export const getBuddyDashboardController = async (req, res) => {
     try {
         // casting to ObjectId because aggregation pipelines bypass Mongoose type coercion
         const pairings = await BuddyPairing.aggregate([
-            { $match: { buddyUserId: new mongoose.Types.ObjectId(buddyUserId) } },
+            { $match: { ...cursor(req), status: "active", buddyUserId: new mongoose.Types.ObjectId(buddyUserId) } },
+            {$sort: {_id: 1}},
+            {$limit: pageSize + 1},
             {
                 $lookup: {
                     from: "users",       // User model collection name
@@ -39,7 +42,7 @@ export const getBuddyDashboardController = async (req, res) => {
         // an empty array is perfectly valid — the buddy just hasn't claimed any links yet
         return res.status(200).json({
             success: true,
-            pairings
+            pairings: finishPage(pairings, res)
         });
 
     } catch (error) {

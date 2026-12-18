@@ -12,11 +12,5 @@ export const cooldownKey = (email) => `auth:cooldown:${email}`; // live for 60 s
 //session key holds the per-device session data (hashed token, userId, device, createdAt)
 export const sessionKey = (sessionId) => `session:${sessionId}`;
 
-//sessions set holds all active sessionIds for a given user (used for multi-device logout / audit)
-export const sessionsSetKey = (userId) => `sessions:${userId}`;
-
-//stores the hash of a recently-rotated-out refresh token to detect replay attacks before it expires
-export const deadTokenKey = (sessionId) => `dead_token:${sessionId}`;
-
 //function to generate random sessionId
 export const generateSessionId = () => randomUUID();

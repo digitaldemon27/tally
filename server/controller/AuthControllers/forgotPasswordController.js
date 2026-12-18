@@ -1,13 +1,11 @@
 import User from "../../schema/userSchema.js";
-import redisClient from "../../config/redisConfig.js";
+
 import { sendResetPasswordEmail } from "../../src/services/mail.service.js";
 import { generateToken } from "../../services/tokenService.js";
 
-// Redis key prefix for password reset tokens
-export const resetPasswordTokenKey = (token) => `reset_password_token:${token}`;
-
+import { hashToken } from "../../services/tokenService.js";
 export const forgotPassword = async (req, res) => {
-    const email = req.body.email?.trim().toLowerCase();
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
 
     try {
         if (!email) {
@@ -27,18 +25,13 @@ export const forgotPassword = async (req, res) => {
             });
         }
 
-        // Generate token and store it in Redis (valid for 60 minutes)
+        // Generate token and store its digest (valid for 60 minutes)
         const token = generateToken();
-        const pendingKey = resetPasswordTokenKey(token);
-        await redisClient.set(pendingKey, email, { EX: 60 * 60 });
-
+        await User.updateOne({_id: user._id}, {$set: {
+            resetHash: hashToken(token), resetExpires: new Date(Date.now() + 3600000)
+        }});
         const resetLink = `${process.env.FRONTEND_URL || "http://localhost:5173"}/set-password.html?token=${token}&reset=true`;
 
-        if (process.env.NODE_ENV === "development") {
-            console.log("Password Reset Link:", resetLink);
-        }
-
-        // Send reset email via Resend
         await sendResetPasswordEmail(email, {
             name: user.username,
             resetUrl: resetLink

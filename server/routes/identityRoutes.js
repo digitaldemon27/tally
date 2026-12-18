@@ -1,11 +1,11 @@
 import express from "express";
 import validate from "../middleware/validate.js";
-import { authenticateJWT } from "../Middleware/authenticate.js";
+import { authenticateJWT } from "../middleware/authenticate.js";
 import { identityNameSchema } from "../validators/identityValidator.js";
 import { createIdentityContoller } from "../controller/IdentityControllers/createIdentityController.js"
 import { getAllIdentities } from "../controller/IdentityControllers/getAllIdentityController.js";
 import { getIdentity } from "../controller/IdentityControllers/getIdentityByIdController.js";
-import { validateObjectId } from "../Middleware/validateObjectId.js";
+import { validateObjectId } from "../middleware/validateObjectId.js";
 import { deleteBulkIdentities } from "../controller/IdentityControllers/deleteIdentityController.js";
 import { updateIdentity } from "../controller/IdentityControllers/updateIdentityController.js";
 import habitRoutes from "./habitRoutes.js";

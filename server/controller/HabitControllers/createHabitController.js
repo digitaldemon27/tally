@@ -37,6 +37,7 @@ export const createHabitController = async (req, res) => {
 
         //saving the habit — creating a new habit record linked to this identity and user
         const newHabit = await Habit.create({
+            totalVotes: 0,
             userId,
             identityId,
             name

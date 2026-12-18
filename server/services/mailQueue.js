@@ -1,0 +1,68 @@
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import { clusterConnection } from '../config/dbConfig.js';
+import brevoClient from '../config/brevo.js';
+import { SENDER } from '../src/config/mail.config.js';
+export async function sendEmail({ to, subject, html, text }) {
+  if (!process.env.BREVO_API_KEY) {
+    const errorMsg = '❌ Cannot send email: Brevo client is not configured (missing BREVO_API_KEY).';
+    console.error(errorMsg);
+    throw new Error(errorMsg);
+  }
+
+  const recipients = Array.isArray(to) ? to.map(e => ({ email: e })) : [{ email: to }];
+
+  return brevoClient.transactionalEmails.sendTransacEmail({
+      sender: SENDER,
+      to: recipients,
+      subject,
+      htmlContent: html,
+      ...(text && { textContent: text }),
+    }, {timeoutInSeconds: 15, maxRetries: 0});
+
+}
+
+const schema = new mongoose.Schema({
+  payload: Buffer, attempts: {type: Number, default: 0},
+  due: {type: Date, default: Date.now, index: true}, lease: String,
+  expires: {type: Date, expires: 0}
+});
+const Job = clusterConnection.model('MailJob', schema);
+const key = () => hkdfSync('sha256', process.env.JWT_REFRESH_SECRET, '', 'tally-mail-v1', 32);
+
+export async function queueEmail(mail) {
+  if (!process.env.BREVO_API_KEY) throw Error('Email is not configured');
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key(), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(mail)), cipher.final()]);
+  await Job.create({payload: Buffer.concat([iv, cipher.getAuthTag(), data]),
+    expires: new Date(Date.now() + 10 * 60000)});
+}
+
+export async function deliverNext() {
+  const lease = randomUUID();
+  const job = await Job.findOneAndUpdate({
+    due: {$lte: new Date()}, expires: {$gt: new Date()}, attempts: {$lt: 5}
+  }, {$set: {lease, due: new Date(Date.now() + 60000)}, $inc: {attempts: 1}},
+  {sort: {due: 1}, new: true});
+  if (!job) return false;
+  const filter = {_id: job._id, lease};
+  try {
+    const bytes = Buffer.from(job.payload);
+    const cipher = createDecipheriv('aes-256-gcm', key(), bytes.subarray(0, 12));
+    cipher.setAuthTag(bytes.subarray(12, 28));
+    const mail = JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString());
+    await sendEmail(mail);
+    await Job.deleteOne(filter);
+  } catch {
+    console.error('Mail delivery failed', job.id, job.attempts);
+    await Job.updateOne(filter, {$set: {due: new Date(Date.now() + 5000 * 2 ** job.attempts)}});
+  }
+  return true;
+}
+
+export async function runMailWorker() {
+  let busy = false;
+  try { busy = await deliverNext(); } catch { console.error('Mail queue unavailable'); }
+  setTimeout(runMailWorker, busy ? 100 : 2000).unref();
+}

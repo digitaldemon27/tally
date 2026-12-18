@@ -23,21 +23,21 @@ export const listSuggestionsQuerySchema = z.object({
 // this is a security boundary — treat malformed AI output the same as malformed user input
 export const aiResponseSchema = z.object({
     identityDeepening: z.object({
-        title: z.string(),
-        message: z.string(),
+        title: z.string().max(2000),
+        message: z.string().max(2000),
         suggestedHabit: z
             .object({
-                name: z.string(),
-                rationale: z.string()
+                name: z.string().max(2000),
+                rationale: z.string().max(2000)
             })
             .nullable()
     }),
     habitSuggestions: z.array(
         z.object({
-            habitId: z.string(),
+            habitId: z.string().max(2000),
             category: z.enum(["consistency", "improvement"]),
-            title: z.string(),
-            message: z.string()
+            title: z.string().max(2000),
+            message: z.string().max(2000)
         })
-    )
+    ).max(100)
 });

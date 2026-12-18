@@ -764,10 +764,10 @@ function escSC(str) {
    INIT — runs only on scorecard.html
    ============================================================ */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   // Guard: only run on scorecard.html (checks for the page's root element)
   if (!document.getElementById('scorecard-page')) return;
-  if (!requireAuth()) return;
+  if (!await requireAuth()) return;
 
   // Build the sidebar date list (static structure, no API needed)
   buildSidebar();

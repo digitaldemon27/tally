@@ -29,7 +29,7 @@ const nudgeMessageSchema = new mongoose.Schema({
 
 // supports the owner's "view nudges for this identity, most recent first" query
 // this is a rolling message feed — NOT filtered to same-day-only
-nudgeMessageSchema.index({ receiverId: 1, identityId: 1, createdAt: -1 });
+nudgeMessageSchema.index({ receiverId: 1, identityId: 1, _id: -1 });
 
 const NudgeMessage = clusterConnection.model("NudgeMessage", nudgeMessageSchema);
 export default NudgeMessage;

@@ -15,7 +15,12 @@ const userSchema = new mongoose.Schema({
       message: "Username must be 3–30 characters long and may contain letters, numbers, dots (.), underscores (_) and hyphens (-). It cannot start or end with a special character or contain consecutive special characters."
     }
   },
+  resetHash: { type: String, select: false, index: true },
+  resetExpires: { type: Date, select: false },
+  authVersion: { type: Number, default: 0 },
+  timezone: { type: String, default: "UTC" },
   email: {
+    unique: true,
     type: String,
     required: [true, "Email is required"],
     trim: true,

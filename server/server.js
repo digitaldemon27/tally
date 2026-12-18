@@ -1,6 +1,8 @@
 import dotenv from 'dotenv';
 import { connectDB, clusterConnection } from "./config/dbConfig.js"
 import express from 'express';
+import redis from "./config/redisConfig.js";
+import { runMailWorker } from "./services/mailQueue.js";
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import masterRoutes from './routes/masterRoutes.js';
@@ -16,8 +18,7 @@ const port = process.env.PORT || 4000;
 app.use(express.json({ limit: '1mb' })); // limiting payload to protect from DoS
 app.use(cookieParser());
 const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:3000',
+    ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173','http://localhost:3000']),
     process.env.FRONTEND_URL
 ].filter(Boolean);
 
@@ -26,19 +27,20 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
-        return callback(null, true); // Allow dev origins dynamically
+        return callback(Object.assign(new Error("Origin denied"), { status: 403 }));
     },
+    exposedHeaders: ["X-Next-Cursor"],
     credentials: true
 }));
 
 // Health Check Endpoint (keeps track of DB state)
 app.get('/health', (req, res) => {
     const dbState = clusterConnection.readyState;
-    if (dbState !== 1) {
+    if (dbState !== 1 || !redis.isReady) {
         return res.status(503).json({
             success: false,
             status: 'DOWN',
-            message: 'Database connection is offline'
+            message: 'Dependency unavailable'
         });
     }
     res.status(200).json({
@@ -49,7 +51,12 @@ app.get('/health', (req, res) => {
 });
 
 // Routes
-app.use('/api', masterRoutes);
+app.use('/api', (req, res, next) => {
+    if (req.query.after !== undefined && (typeof req.query.after !== 'string' || !/^[a-f0-9]{24}$/i.test(req.query.after))) {
+        return res.status(400).json({message: 'Invalid page cursor'});
+    }
+    next();
+}, masterRoutes);
 
 // Error Handler
 app.use((err, req, res, next) => {
@@ -66,13 +73,23 @@ app.use((err, req, res, next) => {
 // Start Server
 const startServer = async () => {
     try {
+        const { JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, NODE_ENV, FRONTEND_URL } = process.env;
+        if (!JWT_ACCESS_SECRET || !JWT_REFRESH_SECRET || JWT_ACCESS_SECRET === JWT_REFRESH_SECRET) {
+            throw Error('Configure separate access and refresh secrets');
+        }
+        if (NODE_ENV === 'production' && !FRONTEND_URL?.startsWith('https://')) {
+            throw Error('Set FRONTEND_URL to the HTTPS frontend origin');
+        }
         await connectDB();
+        await Promise.all(Object.values(clusterConnection.models).map(model => model.init()));
 
+        void runMailWorker();
         app.listen(port, () => {
             console.log(`Server is running on port ${port}`);
         });
     } catch (error) {
-        console.error("Failed to start the application server:", error.message);
+        console.error("Startup failed:", error.message);
+        process.exit(1);
     }
 
 }

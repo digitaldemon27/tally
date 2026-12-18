@@ -1,13 +1,13 @@
 import express from "express";
 import validate from "../middleware/validate.js";
-import { authenticateJWT } from "../Middleware/authenticate.js";
-import { validateObjectId } from "../Middleware/validateObjectId.js";
+import { authenticateJWT } from "../middleware/authenticate.js";
+import { validateObjectId } from "../middleware/validateObjectId.js";
 import { castVoteSchema, editVoteSchema } from "../validators/vote.validator.js";
 import { castVote } from "../controller/VoteControllers/castVoteController.js";
 import { deleteVote, deleteTodayVote } from "../controller/VoteControllers/deleteVoteController.js";
 import { editVote } from "../controller/VoteControllers/editVoteController.js";
 import { getVoteSummary } from "../controller/VoteControllers/getVoteSummaryController.js";
-import { requireTimezone } from "../Middleware/requireTimezone.js";
+import { requireTimezone } from "../middleware/requireTimezone.js";
 
 const router = express.Router();
 

@@ -18,6 +18,7 @@ const habitSchema = new mongoose.Schema({
     required: [true, "Name is required"],
     trim: true
   },
+  totalVotes: {type: Number, min: 0},
   createdAt: {
     type: Date,
     default: Date.now
@@ -32,6 +33,7 @@ const habitSchema = new mongoose.Schema({
 habitSchema.index({ identityId: 1, name: 1 }, { unique: true });
 
 //for lightning speed query searching habits per user.
-habitSchema.index({ userId: 1 });
+habitSchema.index({ userId: 1, isArchived: 1, _id: 1 });
+habitSchema.index({ userId: 1, identityId: 1, isArchived: 1, _id: 1 });
 const Habit = clusterConnection.model("Habit", habitSchema);
 export default Habit;

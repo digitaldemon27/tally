@@ -1,6 +1,6 @@
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
 import Identity from "../../schema/identitySchema.js";
-import { generateToken } from "../../services/tokenService.js";
+import { generateToken, hashToken } from "../../services/tokenService.js";
 
 // POST /api/buddy/:identityId/generate-link
 export const generateLinkController = async (req, res) => {
@@ -24,16 +24,16 @@ export const generateLinkController = async (req, res) => {
         // if nothing exists yet, create a fresh pending pairing document
         const pairing = await BuddyPairing.findOneAndUpdate(
             { ownerUserId, identityId, status: "pending" },
-            { $set: { token: newToken }, $setOnInsert: { ownerUserId, identityId, status: "pending" } },
+            { $set: { token: hashToken(newToken), expiresAt: new Date(Date.now() + 86400000) }, $setOnInsert: { ownerUserId, identityId, status: "pending" } },
             { upsert: true, new: true }
         );
 
         const baseUrl = process.env.FRONTEND_URL || "http://localhost:5173";
-        const claimLink = `${baseUrl}/buddy-claim.html?token=${pairing.token}`;
+        const claimLink = `${baseUrl}/buddy-claim.html?token=${newToken}`;
 
         return res.status(200).json({
             success: true,
-            token: pairing.token,
+            token: newToken,
             claimLink
         });
 

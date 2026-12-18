@@ -50,15 +50,9 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 // thin transport layer — no business logic here, just sends the payload and returns raw text
 // business logic (validation, persistence, cooldown) stays in the controller
 export const callAI = async (insightPayload) => {
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || "gemini-1.5-flash" });
 
-    // enforce timeout — never let a hung LLM request hang the API response
-    const timeoutMs = 15000;
-    const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("AI request timed out")), timeoutMs)
-    );
-
-    const aiPromise = model.generateContent({
+    const result = await model.generateContent({
         systemInstruction: SYSTEM_PROMPT,
         contents: [
             {
@@ -66,10 +60,7 @@ export const callAI = async (insightPayload) => {
                 parts: [{ text: JSON.stringify(insightPayload) }]
             }
         ]
-    });
-
-    // race against the timeout — whichever resolves/rejects first wins
-    const result = await Promise.race([aiPromise, timeoutPromise]);
+    }, {timeout: 15000});
     const rawText = result.response.text();
     return rawText;
 };

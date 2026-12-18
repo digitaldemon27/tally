@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initIdentityPage() {
   const habitList = document.getElementById('habit-list');
   if (!habitList) return;
-  if (!requireAuth()) return;
+  if (!await requireAuth()) return;
 
   const params = new URLSearchParams(window.location.search);
   const identityId = params.get('id');
@@ -102,9 +102,10 @@ async function initIdentityPage() {
   // Wire Show Archived Toggle
   const toggleArchived = document.getElementById('toggle-show-archived');
   if (toggleArchived) {
-    toggleArchived.addEventListener('change', (e) => {
+    toggleArchived.addEventListener('change', async (e) => {
       SHOW_ARCHIVED = e.target.checked;
-      renderHabits();
+      if (SHOW_ARCHIVED) await loadHabits(identityId);
+      else renderHabits();
     });
   }
 
@@ -174,27 +175,18 @@ async function initIdentityPage() {
 async function loadHabits(identityId) {
   try {
     const [activeRes, archivedRes] = await Promise.all([
-      apiRequest(`/api/identity/${identityId}/habits`, { method: 'GET' }),
-      apiRequest(`/api/identity/${identityId}/habits?archived=true`, { method: 'GET' })
+      apiRequest(`/api/identity/${identityId}/habits?stats=true`, { method: 'GET' }),
+      SHOW_ARCHIVED ? apiRequest(`/api/identity/${identityId}/habits?stats=true&archived=true`) : {data: [], stats: {}}
     ]);
     const activeList = Array.isArray(activeRes) ? activeRes : (Array.isArray(activeRes?.data) ? activeRes.data : []);
     const archivedList = Array.isArray(archivedRes) ? archivedRes : (Array.isArray(archivedRes?.data) ? archivedRes.data : []);
     STATE_HABITS = [...activeList, ...archivedList];
+    STATE_VOTE_SUMMARIES = {...activeRes.stats, ...archivedRes.stats};
   } catch (err) {
     console.error('Failed to load habits:', err);
-    STATE_HABITS = [];
+    document.getElementById('habit-list').textContent = 'Could not load habits. Refresh to retry.';
+    return;
   }
-
-  // Pre-fetch vote summaries in parallel
-  const promises = STATE_HABITS.map(async (habit) => {
-    const hId = getItemId(habit);
-    try {
-      const summary = await apiRequest(`/api/votes/summary?habitId=${hId}`, { method: 'GET' });
-      if (summary) STATE_VOTE_SUMMARIES[hId] = summary;
-    } catch (_) {}
-  });
-  await Promise.all(promises);
-
   renderHabits();
 }
 
@@ -209,14 +201,15 @@ function renderIdentityHeaderLive() {
   if (eyebrowEl) eyebrowEl.textContent = 'Identity';
 
   let consistencySum = 0;
-  STATE_HABITS.forEach(h => {
+  const active = STATE_HABITS.filter(h => !h.isArchived);
+  active.forEach(h => {
     const hId = getItemId(h);
     const s = STATE_VOTE_SUMMARIES[hId];
     if (s) {
       consistencySum += s.rollingConsistency || 0;
     }
   });
-  const avgConsistency = STATE_HABITS.length ? Math.round(consistencySum / STATE_HABITS.length) : 0;
+  const avgConsistency = active.length ? Math.round(consistencySum / active.length) : 0;
 
   if (consisEl) consisEl.textContent = `${avgConsistency}%`;
 }

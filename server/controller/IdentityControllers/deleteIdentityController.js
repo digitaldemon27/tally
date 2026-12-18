@@ -1,3 +1,6 @@
+import Pairing from "../../schema/buddyPairingSchema.js";
+import Message from "../../schema/nudgeMessageSchema.js";
+import Suggestion from "../../models/AISuggestion.js";
 import Identity from "../../schema/identitySchema.js";
 import Habit from "../../schema/habitSchema.js";
 import HabitLog from "../../schema/habitLogSchema.js";
@@ -11,10 +14,10 @@ export const deleteBulkIdentities = async (req, res) => {
     const userId = req.user.userId || req.user.id;
 
     // validate that identityIds is a non-empty array
-    if (!identityIds || !Array.isArray(identityIds) || identityIds.length === 0) {
+    if (!identityIds || !Array.isArray(identityIds) || identityIds.length === 0 || identityIds.length > 100) {
         return res.status(400).json({
             success: false,
-            message: "identityIds must be a non-empty array"
+            message: "identityIds must contain 1 to 100 items"
         });
     }
 
@@ -33,7 +36,7 @@ export const deleteBulkIdentities = async (req, res) => {
 
     try {
         // 1. Find all habits linked to these identities for this user
-        const habits = await Habit.find({ identityId: { $in: identityIds }, userId }).session(session);
+        const habits = await Habit.find({ identityId: { $in: identityIds }, userId }).select("_id").lean().session(session);
         const habitIds = habits.map(h => h._id);
 
         // 2. Delete all HabitLogs (votes) linked to those habits
@@ -43,6 +46,11 @@ export const deleteBulkIdentities = async (req, res) => {
 
         // 3. Delete the child habits
         await Habit.deleteMany({ identityId: { $in: identityIds }, userId }).session(session);
+
+        const scope = { identityId: { $in: identityIds } };
+        await Pairing.deleteMany({ ...scope, ownerUserId: userId }, { session });
+        await Message.deleteMany({ ...scope, receiverId: userId }, { session });
+        await Suggestion.deleteMany({ ...scope, userId }, { session });
 
         // 4. Delete the identities
         const result = await Identity.deleteMany({ _id: { $in: identityIds }, userId }).session(session);

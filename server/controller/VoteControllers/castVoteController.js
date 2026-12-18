@@ -1,39 +1,12 @@
-import HabitLog from "../../schema/habitLogSchema.js";
-import Habit from "../../schema/habitSchema.js";
-
+import { recordVote } from "../../services/voteWrites.js";
 // POST /votes
 export const castVote = async (req, res) => {
     const { identityId, habitId, note } = req.body;
     const userId = req.user.id || req.user.userId;
 
     try {
-        // Query Habit to verify it exists, is owned by user, matches identity, and is not archived
-        // query the Habit collection first before inserting the vote , To guarantee the habit actually exists, belongs to the current user, matches the provided identity, and is active (not archived).
-        const habit = await Habit.findOne({
-            _id: habitId,
-            userId,
-            identityId,
-            isArchived: false
-        });
-
-        if (!habit) {
-            return res.status(404).json({
-                success: false,
-                message: "Habit not found, does not belong to identity, or is archived"
-            });
-        }
-
-        // date is computed server-side using the user's timezone (injected by requireTimezone middleware) — never trust client for this
-        const date = req.todayForUser;
-
-        // Create HabitLog
-        const newVote = await HabitLog.create({
-            userId,
-            identityId,
-            habitId,
-            date,
-            note
-        });
+        const newVote = await recordVote({userId, identityId, habitId, note, date: req.todayForUser});
+        if (!newVote) return res.status(404).json({message: 'Active habit not found'});
 
         return res.status(201).json({
             success: true,

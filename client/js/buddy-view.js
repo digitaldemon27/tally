@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initBuddyViewPage() {
-  if (!requireAuth()) return;
+  if (!await requireAuth()) return;
 
   const logoutBtn = document.getElementById('nav-logout-btn');
   if (logoutBtn) {

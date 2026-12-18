@@ -1,6 +1,6 @@
 import express from "express";
-import { authenticateJWT } from "../Middleware/authenticate.js";
-import { validateObjectId } from "../Middleware/validateObjectId.js";
+import { authenticateJWT } from "../middleware/authenticate.js";
+import { validateObjectId } from "../middleware/validateObjectId.js";
 import validate from "../middleware/validate.js";
 import { sendNudgeSchema } from "../validators/buddy.validator.js";
 import { generateLinkController } from "../controller/buddyControllers/generateLinkController.js";

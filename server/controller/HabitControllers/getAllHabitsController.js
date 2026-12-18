@@ -1,3 +1,4 @@
+import { page } from "../../utils/page.js";
 import Habit from "../../schema/habitSchema.js";
 import { validateObjectId } from "../../utils/validation.js";
 
@@ -25,7 +26,7 @@ export const getAllUserHabits = async (req, res) => {
 
     try {
         // Fetch all habits belonging to the authenticated user , in accordance with our filter.
-        const habits = await Habit.find(filter);
+        const habits = await page(Habit.find(filter), req, res);
 
         // Return successful response with habits array
         return res.status(200).json(habits);

@@ -12,84 +12,29 @@
 
 'use strict';
 
-// The backend runs on port 4000 (from server/.env PORT=4000) and mounts all
-// routes under /api (see server.js: app.use('/api', masterRoutes)).
-// TODO: update this to an environment-specific value when deploying beyond localhost.
-const API_BASE = 'http://localhost:4000/api';
+const API_ORIGIN = ['localhost', '127.0.0.1'].includes(location.hostname)
+  ? location.protocol + '//' + location.hostname + ':4000' : '';
+let accessToken = null;
+let refreshInFlight;
+localStorage.removeItem('accessToken');
 
-/**
- * Returns the stored JWT access token.
- * The login flow stores it under 'accessToken' in localStorage.
- * TODO: update this key name if the real auth wiring stores it differently —
- * this is the single place to change it, not every feature file.
- */
-function getAuthToken() {
-  return localStorage.getItem('accessToken');
-}
+function getAuthToken() { return accessToken; }
+function setAuthToken(token) { accessToken = token; }
+function removeAuthToken() { accessToken = null; }
 
-let refreshInFlight = null;
-let proactiveRefreshTimer = null;
-
-function setAuthToken(token) {
-  if (token) {
-    localStorage.setItem('accessToken', token);
-    setupProactiveRefresh();
-  }
-}
-
-function removeAuthToken() {
-  localStorage.removeItem('accessToken');
-  clearProactiveRefresh();
-}
-
-async function tryRefreshToken() {
+function tryRefreshToken() {
   if (refreshInFlight) return refreshInFlight;
-
-  refreshInFlight = fetch(`http://localhost:4000/api/auth/refresh`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-  })
-    .then(res => res.ok ? res.json() : null)
-    .then(data => {
-      if (data?.accessToken) {
-        setAuthToken(data.accessToken);
-        return true;
-      }
-      return false;
-    })
-    .catch(() => false)
-    .finally(() => { refreshInFlight = null; });
-
+  const refresh = async () => {
+    const response = await fetch(API_ORIGIN + '/api/auth/refresh', {
+      method: 'POST', credentials: 'include', signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) return false;
+    setAuthToken((await response.json()).accessToken);
+    return Boolean(accessToken);
+  };
+  const task = navigator.locks ? navigator.locks.request('tally-refresh', refresh) : refresh();
+  refreshInFlight = task.catch(() => false).finally(() => { refreshInFlight = null; });
   return refreshInFlight;
-}
-
-function setupProactiveRefresh() {
-  clearProactiveRefresh();
-  const token = getAuthToken();
-  if (!token) return;
-
-  // Refresh proactively every 13 minutes (13 * 60 * 1000 ms)
-  // Access tokens expire in 15 minutes.
-  proactiveRefreshTimer = setInterval(async () => {
-    console.log('[DEBUG] Running proactive token refresh...');
-    const success = await tryRefreshToken();
-    if (!success) {
-      console.warn('[DEBUG] Proactive token refresh failed. User session might expire.');
-    }
-  }, 13 * 60 * 1000);
-}
-
-function clearProactiveRefresh() {
-  if (proactiveRefreshTimer) {
-    clearInterval(proactiveRefreshTimer);
-    proactiveRefreshTimer = null;
-  }
-}
-
-// Auto-initialize proactive refresh on script load
-if (typeof window !== 'undefined') {
-  setupProactiveRefresh();
 }
 
 /**
@@ -104,9 +49,8 @@ function getItemId(obj) {
  * Call this at the very top of any page that requires login.
  * If there's no token, sends the user to sign in.
  */
-function requireAuth() {
-  const token = getAuthToken();
-  if (!token) {
+async function requireAuth() {
+  if (!accessToken && !await tryRefreshToken()) {
     window.location.href = 'login.html';
     return false;
   }
@@ -128,18 +72,40 @@ function getUserTimezone() {
  * Core fetch wrapper.
  */
 async function apiRequest(path, options = {}) {
+  let result;
+  let cursor;
+  do {
+    const url = cursor ? path + (path.includes('?') ? '&' : '?') + 'after=' + cursor : path;
+    const page = await requestPage(url, options);
+    if (!page) return;
+    if (!result) result = page.data;
+    else if (Array.isArray(result)) result.push(...page.data);
+    else {
+      for (const [name, value] of Object.entries(page.data)) {
+        if (Array.isArray(value)) result[name].push(...value);
+        if (name === 'stats') Object.assign(result.stats, value);
+      }
+    }
+    if (cursor && cursor === page.cursor) throw Error('Pagination failed');
+    cursor = page.cursor;
+  } while (cursor);
+  return result;
+}
+
+async function requestPage(path, options = {}, retried = false) {
   const token = getAuthToken();
   const normalizedPath = path.startsWith('/api/') ? path : `/api${path.startsWith('/') ? '' : '/'}${path}`;
-  const fullUrl = `http://localhost:4000${normalizedPath}`;
+  const fullUrl = `${API_ORIGIN}${normalizedPath}`;
 
   let response;
   try {
     response = await fetch(fullUrl, {
+      signal: AbortSignal.timeout(25000),
       ...options,
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
+        ...(token ? {Authorization: `Bearer ${token}`} : {}),
         'X-Timezone': getUserTimezone(),
         ...(options.headers || {}),
       },
@@ -148,7 +114,6 @@ async function apiRequest(path, options = {}) {
     throw new Error('Network error — check your connection and try again.');
   }
 
-  console.log('[DEBUG] apiRequest response status:', response.status);
   const isAuthRoute = normalizedPath.includes('/auth/login') ||
                       normalizedPath.includes('/auth/register') ||
                       normalizedPath.includes('/auth/verify-token') ||
@@ -157,13 +122,10 @@ async function apiRequest(path, options = {}) {
                       normalizedPath.includes('/auth/reset-password');
 
   if (response.status === 401 && !isAuthRoute) {
-    console.log('[DEBUG] 401 Unauthorized encountered. Attempting silent refresh...');
-    const refreshed = await tryRefreshToken();
+    const refreshed = !retried && (token !== accessToken || await tryRefreshToken());
     if (refreshed) {
-      console.log('[DEBUG] Silent refresh succeeded. Retrying original request...');
-      return apiRequest(path, options);
+      return requestPage(path, options, true);
     }
-    console.log('[DEBUG] Silent refresh failed or expired. Redirecting to login...');
     removeAuthToken();
     if (typeof window !== 'undefined' && !window.location.pathname.endsWith('login.html')) {
       window.location.href = 'login.html';
@@ -182,5 +144,5 @@ async function apiRequest(path, options = {}) {
     throw new Error(data.message || `Request failed (${response.status})`);
   }
 
-  return data;
+  return {data, cursor: response.headers.get("X-Next-Cursor")};
 }

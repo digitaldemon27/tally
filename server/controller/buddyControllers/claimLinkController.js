@@ -1,3 +1,4 @@
+import { hashToken } from "../../services/tokenService.js";
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
 
 // POST /api/buddy/claim/:token
@@ -6,7 +7,7 @@ export const claimLinkController = async (req, res) => {
     const buddyUserId = req.user.id || req.user.userId;
 
     try {
-        const existing = await BuddyPairing.findOne({ token, status: "pending" });
+        const existing = await BuddyPairing.findOne({ token: hashToken(token), status: "pending", expiresAt: { $gt: new Date() } });
         if (!existing) {
             return res.status(404).json({
                 success: false,
@@ -22,7 +23,7 @@ export const claimLinkController = async (req, res) => {
         }
 
         const pairing = await BuddyPairing.findOneAndUpdate(
-            { token, status: "pending" },
+            { token: hashToken(token), status: "pending", expiresAt: { $gt: new Date() } },
             { buddyUserId, status: "active" },
             { new: true }
         );

@@ -17,7 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initDashboardPage() {
   const grid = document.getElementById('identity-grid');
   if (!grid) return;
-  if (!requireAuth()) return;
+  if (!await requireAuth()) return;
 
   const emptyState = document.getElementById('identity-empty-state');
   const openBtn = document.getElementById('open-identity-modal-btn');
@@ -67,7 +67,7 @@ async function initDashboardPage() {
     </div>`;
 
   try {
-    const res = await apiRequest('/api/identity', { method: 'GET' });
+    const res = await apiRequest('/api/identity?stats=true', { method: 'GET' });
     STATE_IDENTITIES = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
   } catch (err) {
     console.error('Failed to load identities:', err);
@@ -345,26 +345,7 @@ async function loadCardStats(identity, cardEl) {
   const statsContainer = cardEl.querySelector(`#stats-${id}`);
   if (!statsContainer) return;
 
-  try {
-    const habits = await apiRequest(`/api/identity/${id}/habits`, { method: 'GET' });
-    const habitArray = Array.isArray(habits) ? habits : (Array.isArray(habits?.data) ? habits.data : []);
-
-    let totalVotesSum = 0;
-    let consistencySum = 0;
-
-    for (const habit of habitArray) {
-      const hId = getItemId(habit);
-      try {
-        const summary = await apiRequest(`/api/votes/summary?habitId=${hId}`, { method: 'GET' });
-        if (summary) {
-          totalVotesSum += summary.totalVotes || 0;
-          consistencySum += summary.rollingConsistency || 0;
-        }
-      } catch (_) {}
-    }
-
-    const avgConsistency = habitArray.length ? Math.round(consistencySum / habitArray.length) : 0;
-
+  const {votes: totalVotesSum = 0, consistency: avgConsistency = 0, habits = 0} = identity.stats || {};
     statsContainer.innerHTML = `
       <div class="identity-card__stat">
         <span class="identity-card__stat-value">${totalVotesSum}</span>
@@ -375,12 +356,9 @@ async function loadCardStats(identity, cardEl) {
         <span class="identity-card__stat-label">consistent</span>
       </div>
       <div class="identity-card__stat">
-        <span class="identity-card__stat-value">${habitArray.length}</span>
-        <span class="identity-card__stat-label">${habitArray.length === 1 ? 'habit' : 'habits'}</span>
+        <span class="identity-card__stat-value">${habits}</span>
+        <span class="identity-card__stat-label">${habits === 1 ? 'habit' : 'habits'}</span>
       </div>`;
-  } catch (err) {
-    console.warn(`Failed to fetch stats for identity ${id}:`, err);
-  }
 }
 
 function wireIdentityModal(triggerBtn, onSuccess) {
@@ -530,7 +508,7 @@ function openIdentityModalLive(mode, identity, triggerEl, onSuccess) {
         });
         const updated = res?.identity || res?.data || res;
         const idx = STATE_IDENTITIES.findIndex(i => getItemId(i) === editId);
-        if (idx !== -1) STATE_IDENTITIES[idx] = updated;
+        if (idx !== -1) STATE_IDENTITIES[idx] = {...updated, stats: STATE_IDENTITIES[idx].stats};
       } else {
         const res = await apiRequest('/api/identity', {
           method: 'POST',

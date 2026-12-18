@@ -1,5 +1,7 @@
+import { page } from "../../utils/page.js";
+import { summaries } from "../../utils/voteSummaryUtil.js";
 import { validateObjectId } from "../../utils/validation.js";
-import { getHabitsForIdentity } from "../../utils/habitListUtil.js";
+import Habit from "../../schema/habitSchema.js";
 
 // Fetch habits matching identity and user constraints
 export const getHabitsByIdentity = async (req, res) => {
@@ -17,16 +19,10 @@ export const getHabitsByIdentity = async (req, res) => {
     if (!validateObjectId(identityId, res, "identity")) return;
 
     try {
-        // delegate to the shared util — same logic, just accepts plain params instead of req
-        // archived param is only used in the owner-facing route, not in the buddy system's call path
-        let habits;
-        if (archived === "true") {
-            const { default: Habit } = await import("../../schema/habitSchema.js");
-            habits = await Habit.find({ identityId, userId, isArchived: true });
-        } else {
-            habits = await getHabitsForIdentity(identityId, userId);
+        const habits = await page(Habit.find({identityId, userId, isArchived: archived === 'true'}), req, res);
+        if (req.query.stats === 'true') {
+            return res.json({data: habits, stats: await summaries(habits, userId, req.get('X-Timezone'))});
         }
-
         return res.status(200).json(habits);
     } catch (error) {
         console.error("error occurred while fetching habits for identity:", error.message);

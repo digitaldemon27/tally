@@ -1,8 +1,7 @@
 import bcrypt from "bcryptjs";
-import redisClient from "../../config/redisConfig.js";
-import User from "../../schema/userSchema.js";
-import { resetPasswordTokenKey } from "./forgotPasswordController.js";
 
+import User from "../../schema/userSchema.js";
+import { hashToken } from "../../services/tokenService.js";
 // Endpoint: POST /api/auth/reset-password
 export const resetPassword = async (req, res) => {
     const { token, password } = req.body;
@@ -15,34 +14,14 @@ export const resetPassword = async (req, res) => {
             });
         }
 
-        const pendingKey = resetPasswordTokenKey(token);
-        const email = await redisClient.get(pendingKey);
-
-        if (!email) {
-            return res.status(400).json({
-                success: false,
-                message: "This password reset link has expired or is invalid."
-            });
-        }
-
-        const user = await User.findOne({ email });
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found."
-            });
-        }
-
-        // Hash new password using bcrypt
-        const saltRounds = 10;
-        const hashedPassword = await bcrypt.hash(password, saltRounds);
-
-        // Update password on user document
-        user.hashed_password = hashedPassword;
-        await user.save();
-
-        // Delete the reset token from Redis
-        await redisClient.del(pendingKey);
+        const resetHash = hashToken(token);
+        const invalid = () => res.status(400).json({message: "Invalid or expired link"});
+        if (!await User.exists({resetHash, resetExpires: {$gt: new Date()}})) return invalid();
+        const hashed_password = await bcrypt.hash(password, 10);
+        const result = await User.updateOne({resetHash, resetExpires: {$gt: new Date()}}, {
+            $set: {hashed_password}, $inc: {authVersion: 1}, $unset: {resetHash: 1, resetExpires: 1}
+        });
+        if (!result.modifiedCount) return invalid();
 
         return res.status(200).json({
             success: true,

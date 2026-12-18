@@ -1951,6 +1951,7 @@ function renderBuddySectionCompleteLive(identityId, activePairing, messages, his
           <p class="buddy-invite__title">No active buddy</p>
           <p class="buddy-invite__desc">Invite an accountability buddy to send encouraging nudges for this identity.</p>
           <button class="btn btn-primary" id="generate-invite-btn" type="button">Invite a Buddy</button>
+          ${history.some(item => item.status === 'pending') ? '<button class="btn" id="cancel-invite-btn" type="button">Cancel invitation</button>' : ''}
         </div>`
       }
 
@@ -1999,7 +2000,7 @@ function renderBuddySectionCompleteLive(identityId, activePairing, messages, his
               const badgeStyle = isActive
                 ? 'background:rgba(61,107,79,0.12); color:var(--moss,#3D6B4F);'
                 : (isPending ? 'background:rgba(217,119,6,0.12); color:var(--amber,#d97706);' : 'background:var(--surface-secondary, rgba(0,0,0,0.06)); color:var(--text-muted,#666);');
-              const badgeText = isActive ? 'Active' : (isPending ? 'Pending Link' : 'Revoked');
+              const badgeText = isActive ? 'Active' : (isPending ? 'Pending Link' : item.status === 'expired' ? 'Expired' : 'Revoked');
               const pairedDate = new Date(item.pairedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
               const updatedDate = new Date(item.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -2039,6 +2040,12 @@ function renderBuddySectionCompleteLive(identityId, activePairing, messages, his
     });
   }
 
+  container.querySelector('#cancel-invite-btn')?.addEventListener('click', async () => {
+    try {
+      await apiRequest(`/buddy/${identityId}?pending=true`, {method: 'DELETE'});
+      initBuddySectionLive(identityId);
+    } catch (err) { alert(err.message); }
+  });
   const generateBtn = document.getElementById('generate-invite-btn');
   if (generateBtn) {
     generateBtn.addEventListener('click', async (e) => {
@@ -2053,7 +2060,7 @@ function renderBuddySectionCompleteLive(identityId, activePairing, messages, his
           <div class="buddy-invite">
             <p class="buddy-invite__title">Share your invite link</p>
             <div class="invite-link-area">
-              <p class="invite-link-area__note">Share this link with a friend or family member. Clicking it will pair them as your buddy.</p>
+              <p class="invite-link-area__note">This link expires in 24 hours. Share it with one person you trust.</p>
               <div class="invite-link-row">
                 <input class="field-input" type="text" id="invite-link-input" value="${escapeHtml(claimLink)}" readonly aria-label="Invite link" />
                 <button class="btn btn-primary" id="copy-invite-btn" type="button">Copy</button>

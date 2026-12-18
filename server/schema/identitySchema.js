@@ -30,6 +30,7 @@ const identitySchema = new mongoose.Schema({
 });
 
 // Compound unique index on userId and name
+identitySchema.index({ userId: 1, _id: 1 });
 identitySchema.index({ userId: 1, name: 1 }, { unique: true });
 
 const Identity = clusterConnection.model("Identity", identitySchema);

@@ -2,7 +2,7 @@ import Identity from "../../schema/identitySchema.js";
 import AISuggestion from "../../models/AISuggestion.js";
 import redisClient from "../../config/redisConfig.js";
 import { getHabitsForIdentity } from "../../utils/habitListUtil.js";
-import { getVoteSummaryForHabit } from "../../utils/voteSummaryUtil.js";
+import { summaries } from "../../utils/voteSummaryUtil.js";
 import { callAI } from "../../utils/aiClient.js";
 import { aiResponseSchema, listSuggestionsQuerySchema } from "../../schema/AISuggestionsSchema.js";
 
@@ -45,11 +45,15 @@ export const generateSuggestions = async (req, res) => {
             });
         }
 
+        if (habits.length > 100) return res.status(422).json({message: 'AI supports up to 100 active habits.'});
+        const reserved = await redisClient.set(cooldownKey(userId, identityId), 'busy', {NX: true, EX: 60});
+        if (!reserved) return res.status(429).json({message: 'Please wait before generating again.'});
+
         // Step 4: build Insight Payload — reuses the same aggregation logic used in the dashboard/summary endpoints
         // AI only ever receives pre-computed numbers, never raw HabitLog documents
-        const habitStats = await Promise.all(
-            habits.map(async (habit) => {
-                const summary = await getVoteSummaryForHabit(habit._id.toString(), userId);
+        const stats = await summaries(habits, userId);
+        const habitStats = habits.map(habit => {
+                const summary = stats[habit._id];
                 return {
                     habitId: habit._id.toString(),
                     name: habit.name,
@@ -59,8 +63,7 @@ export const generateSuggestions = async (req, res) => {
                     rollingConsistency: summary ? summary.rollingConsistency / 100 : 0, // store as 0-1 fraction for the AI
                     missedYesterday: summary?.missedYesterday ?? false
                 };
-            })
-        );
+        });
 
         const totalVotesAllTime = habitStats.reduce((sum, h) => sum + h.allTimeVotes, 0);
 
@@ -139,7 +142,7 @@ export const generateSuggestions = async (req, res) => {
             identityId,
             identityDeepening: validatedAI.identityDeepening,
             habitSuggestions: enrichedHabitSuggestions,
-            insightPayloadSnapshot: insightPayload // stored for debugging/auditability — never returned to the user
+
         });
 
         // Step 9: set cooldown AFTER successful persistence — if creation fails, user can retry immediately

@@ -1,6 +1,7 @@
+import { page } from "../../utils/page.js";
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
-import { getHabitsForIdentity } from "../../utils/habitListUtil.js";
-import { getVoteSummaryForHabit } from "../../utils/voteSummaryUtil.js";
+import Habit from "../../schema/habitSchema.js";
+import { summaries } from "../../utils/voteSummaryUtil.js";
 
 // GET /api/buddy/:identityId
 export const viewPartnerDataController = async (req, res) => {
@@ -22,19 +23,18 @@ export const viewPartnerDataController = async (req, res) => {
         const ownerUserId = pairing.ownerUserId.toString();
 
         // get the owner's habits for this identity (non-archived only)
-        const habits = await getHabitsForIdentity(identityId, ownerUserId);
+        const habits = await page(Habit.find({identityId, userId: ownerUserId, isArchived: false}), req, res);
 
         // for each habit, fetch the owner's vote summary using the shared util
-        const habitsWithSummary = await Promise.all(
-            habits.map(async (habit) => {
-                const summary = await getVoteSummaryForHabit(habit._id.toString(), ownerUserId);
+        const stats = await summaries(habits, ownerUserId);
+        const habitsWithSummary = habits.map(habit => {
+                const summary = stats[habit._id];
                 return {
                     habitId: habit._id,
                     habitName: habit.name,
                     ...(summary ?? { weeklyCount: 0, monthlyCount: 0, totalVotes: 0, missedYesterday: false, rollingConsistency: 0 })
                 };
-            })
-        );
+        });
 
         return res.status(200).json({
             success: true,

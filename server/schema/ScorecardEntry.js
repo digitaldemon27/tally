@@ -29,7 +29,7 @@ const scorecardEntrySchema = new mongoose.Schema({
 
 // Compound index on userId + date — these two fields are used together in every query in this feature,
 // so indexing them together gives fast, targeted lookups instead of a full collection scan.
-scorecardEntrySchema.index({ userId: 1, date: 1 });
+scorecardEntrySchema.index({ userId: 1, date: 1, _id: 1 });
 
 const ScorecardEntry = clusterConnection.model("ScorecardEntry", scorecardEntrySchema);
 export default ScorecardEntry;

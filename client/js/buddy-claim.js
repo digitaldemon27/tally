@@ -22,7 +22,11 @@ async function initBuddyClaimPage() {
   }
 
   // Auth Guard — redirects to login.html if not authenticated
-  if (!requireAuth()) return;
+  if (!/^[a-f0-9]{64}$/.test(token)) return showClaimError('Invalid invitation.');
+  sessionStorage.setItem('pendingBuddy', token);
+  history.replaceState(null, '', location.pathname);
+  if (!await requireAuth()) return;
+  sessionStorage.removeItem('pendingBuddy');
 
   try {
     const data = await apiRequest(`/buddy/claim/${encodeURIComponent(token)}`, {

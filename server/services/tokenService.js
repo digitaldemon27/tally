@@ -3,9 +3,9 @@ import crypto from "crypto";
 
 // ─── JWT Token Helpers ────────────────────────────────────────────────────────
 
-export const generateAccessToken = (userId) =>
+export const generateAccessToken = (userId, sessionId) =>
     jwt.sign(
-        { userId },
+        { userId, sessionId },
         process.env.JWT_ACCESS_SECRET,
         { expiresIn: "15m" }
     );
@@ -14,7 +14,7 @@ export const generateRefreshToken = (userId, sessionId) =>
     jwt.sign(
         { userId, sessionId },
         process.env.JWT_REFRESH_SECRET,
-        { expiresIn: "30d" }
+        { expiresIn: "30d", jwtid: crypto.randomUUID() }
     );
 
 //hash a raw string (refresh token) with SHA-256 for safe storage

@@ -33,7 +33,7 @@ export const registerUser = async (req, res) => {
         //it means user does not exist , we will generate the payload and map it with a secure token 
 
         //if the user has requested earlier for sign up and still in the cooldown
-        const isInCooldown = await redisClient.get(cooldownKey(email));
+        const isInCooldown = !await redisClient.set(cooldownKey(email), "1", {NX: true, EX: 60});
         if (isInCooldown) {
             return res.status(429).json({
                 success: false,
@@ -46,13 +46,8 @@ export const registerUser = async (req, res) => {
         const tempPayload = { email, username }
 
         await redisClient.set(pendingUserKey(token), JSON.stringify(tempPayload), { EX: 15 * 60 })
-        await redisClient.set(cooldownKey(email), "true", { EX: 60 });
 
         const verificationLink = `${process.env.FRONTEND_URL || "http://localhost:5173"}/verify-email.html?token=${token}`;
-        //remove the next condition when deployed.
-        if (process.env.NODE_ENV === "development") {
-            console.log("Verification Token:", token);
-        }
         await sendVerificationEmail(email, {
             username,
             verificationUrl: verificationLink
