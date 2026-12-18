@@ -15,7 +15,7 @@ const router = express.Router();
 router.post("/", authenticateJWT, validate(identityNameSchema), createIdentityContoller);
 router.get("/", authenticateJWT, getAllIdentities);
 router.get("/:id", authenticateJWT, getIdentity);
-router.patch("/:id", authenticateJWT, validateObjectId, updateIdentity);
+router.patch("/:id", authenticateJWT, validateObjectId, validate(identityNameSchema.partial()), updateIdentity);
 router.delete("/", authenticateJWT, deleteBulkIdentities);
 
 // Mount the habit router under the specific identity ID

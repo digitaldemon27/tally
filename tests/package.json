@@ -1,0 +1,6 @@
+{
+  "name": "tally-ui-tests",
+  "private": true,
+  "scripts": { "test": "node --test ui.test.cjs" },
+  "devDependencies": { "jsdom": "16.7.0" }
+}

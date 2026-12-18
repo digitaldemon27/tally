@@ -158,7 +158,7 @@ function initSignupForm() {
     e.preventDefault();
     hideServerError();
 
-    if (!checkFormValidity()) return;
+    if (submitBtn.disabled || !checkFormValidity()) return;
 
     submitBtn.disabled = true;
     submitBtn.textContent = 'Sending registration email…';

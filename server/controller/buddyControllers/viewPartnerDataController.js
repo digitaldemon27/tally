@@ -10,10 +10,10 @@ export const viewPartnerDataController = async (req, res) => {
 
     try {
         // single query: verifies the buddy has access AND gives us the owner's ID — no separate lookup needed
-        const pairing = await BuddyPairing.findOne({ identityId, buddyUserId, status: "active" });
+        const pairing = await BuddyPairing.findOne({ identityId, buddyUserId, status: "active" }).populate("identityId", "name");
 
         // generic rejection — don't reveal whether the identity doesn't exist, isn't shared, or the pairing is inactive
-        if (!pairing) {
+        if (!pairing?.identityId) {
             return res.status(404).json({
                 success: false,
                 message: "Not found"
@@ -39,6 +39,7 @@ export const viewPartnerDataController = async (req, res) => {
         return res.status(200).json({
             success: true,
             identityId,
+            identityName: pairing.identityId.name,
             habits: habitsWithSummary
         });
 

@@ -14,18 +14,6 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initBuddyViewPage() {
   if (!await requireAuth()) return;
 
-  const logoutBtn = document.getElementById('nav-logout-btn');
-  if (logoutBtn) {
-    logoutBtn.addEventListener('click', async (e) => {
-      e.preventDefault();
-      try {
-        await apiRequest('/auth/logout', { method: 'POST' });
-      } catch (_) {}
-      removeAuthToken();
-      window.location.href = 'login.html';
-    });
-  }
-
   const params = new URLSearchParams(window.location.search);
   const identityId = params.get('identityId');
 
@@ -49,7 +37,7 @@ async function initBuddyViewPage() {
       throw new Error(res?.message || 'Failed to load partner habit data.');
     }
 
-    document.title = `Partner Identity — Tally Buddy View`;
+    document.title = (res.identityName || 'Partner Identity') + ' — Tally Buddy View';
 
     renderPartnerHeaderLive(res);
     renderPartnerHabitsLive(res.habits);
@@ -73,7 +61,7 @@ function renderPartnerHeaderLive(data) {
   const votesEl = document.getElementById('partner-stat-votes');
   const consisEl = document.getElementById('partner-stat-consistency');
 
-  if (headingEl) headingEl.textContent = `Partner Identity`;
+  if (headingEl) headingEl.textContent = data.identityName || 'Partner Identity';
   if (subEl) subEl.textContent = `You are accountability buddy for this identity.`;
 
   let totalVotes = 0;
@@ -114,7 +102,7 @@ function renderPartnerHabitsLive(habits) {
         <p class="habit-row__name">${escapeHtml(habit.habitName || habit.name)}</p>
         <div class="habit-row__meta">
           <span class="freq-badge">${escapeHtml(habit.frequency || 'Daily')}</span>
-          <span class="tracking-badge">${escapeHtml(habit.trackingType || 'Boolean')}</span>
+
         </div>
         ${nmtHtml}
       </div>
@@ -146,6 +134,7 @@ function wireNudgeFormLive(identityId) {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submitBtn.disabled) return;
     const text = input.value.trim();
     if (!text) return;
 
@@ -178,6 +167,7 @@ function wireLeavePairingBtnLive(identityId) {
 
   leaveBtn.addEventListener('click', () => {
     openConfirmDelete({
+      action: 'Leave pairing',
       title: `Leave Buddy Pairing?`,
       body: `You will no longer be an accountability buddy for this identity. A notification will be sent to your partner.`,
       triggerEl: leaveBtn,

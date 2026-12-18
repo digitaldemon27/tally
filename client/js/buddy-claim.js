@@ -14,7 +14,7 @@ async function initBuddyClaimPage() {
   const errorText = document.getElementById('claim-error-text');
 
   const params = new URLSearchParams(window.location.search);
-  const token = params.get('token');
+  const token = params.get('token') || sessionStorage.getItem('pendingBuddy');
 
   if (!token) {
     showClaimError('No claim token found in URL. Please use the link provided by your friend.');
@@ -26,7 +26,6 @@ async function initBuddyClaimPage() {
   sessionStorage.setItem('pendingBuddy', token);
   history.replaceState(null, '', location.pathname);
   if (!await requireAuth()) return;
-  sessionStorage.removeItem('pendingBuddy');
 
   try {
     const data = await apiRequest(`/buddy/claim/${encodeURIComponent(token)}`, {
@@ -34,6 +33,7 @@ async function initBuddyClaimPage() {
     });
 
     if (data && (data.success || data.pairing)) {
+      sessionStorage.removeItem('pendingBuddy');
       const pairing = data.pairing || data;
       const identityId = pairing.identityId || data.identityId;
 
@@ -47,6 +47,7 @@ async function initBuddyClaimPage() {
       throw new Error(data.message || 'Failed to claim buddy link.');
     }
   } catch (err) {
+    if (err.status >= 400 && err.status < 500 && err.status !== 429) sessionStorage.removeItem('pendingBuddy');
     showClaimError(err.message || 'This invite link is invalid, expired, or already claimed.');
   }
 

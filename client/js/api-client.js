@@ -16,7 +16,7 @@ const API_ORIGIN = ['localhost', '127.0.0.1'].includes(location.hostname)
   ? location.protocol + '//' + location.hostname + ':4000' : '';
 let accessToken = null;
 let refreshInFlight;
-localStorage.removeItem('accessToken');
+try { localStorage.removeItem('accessToken'); } catch { /* Storage disabled */ }
 
 function getAuthToken() { return accessToken; }
 function setAuthToken(token) { accessToken = token; }
@@ -28,12 +28,13 @@ function tryRefreshToken() {
     const response = await fetch(API_ORIGIN + '/api/auth/refresh', {
       method: 'POST', credentials: 'include', signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) return false;
+    if (response.status === 401) return false;
+    if (!response.ok) throw new Error('Session service unavailable');
     setAuthToken((await response.json()).accessToken);
     return Boolean(accessToken);
   };
   const task = navigator.locks ? navigator.locks.request('tally-refresh', refresh) : refresh();
-  refreshInFlight = task.catch(() => false).finally(() => { refreshInFlight = null; });
+  refreshInFlight = task.finally(() => { refreshInFlight = null; });
   return refreshInFlight;
 }
 
@@ -50,11 +51,49 @@ function getItemId(obj) {
  * If there's no token, sends the user to sign in.
  */
 async function requireAuth() {
-  if (!accessToken && !await tryRefreshToken()) {
-    window.location.href = 'login.html';
-    return false;
+  try {
+    if (accessToken || await tryRefreshToken()) return true;
+    window.location.replace('login.html');
+  } catch {
+    const main = document.querySelector('main') || document.body;
+    const error = document.createElement('p');
+    error.className = 'container';
+    error.role = 'alert';
+    error.textContent = 'Unable to connect to Tally. Your session may still be active. ';
+    const retry = document.createElement('button');
+    retry.className = 'btn btn-primary';
+    retry.textContent = 'Retry';
+    retry.onclick = () => location.reload();
+    error.append(retry);
+    main.replaceChildren(error);
   }
-  return true;
+  return false;
+}
+
+// Every protected page uses the same session controls.
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    const buttons = document.querySelectorAll('#nav-logout-btn, #nav-logout-all-btn');
+    for (const button of buttons) {
+      button.addEventListener('click', async () => {
+        buttons.forEach(b => { b.disabled = true; });
+        try {
+          if (refreshInFlight) await refreshInFlight;
+          await apiRequest(button.id === 'nav-logout-all-btn' ? '/auth/logout-all' : '/auth/logout', {method: 'POST'});
+          removeAuthToken();
+          location.replace('login.html');
+        } catch (err) {
+          if (err.status !== 401) alert('Sign out could not be confirmed. Please retry.');
+          buttons.forEach(b => { b.disabled = false; });
+        }
+      });
+    }
+    if (buttons.length) {
+      window.addEventListener('pageshow', event => {
+        if (event.persisted) location.reload();
+      });
+    }
+  });
 }
 
 /**
@@ -77,7 +116,7 @@ async function apiRequest(path, options = {}) {
   do {
     const url = cursor ? path + (path.includes('?') ? '&' : '?') + 'after=' + cursor : path;
     const page = await requestPage(url, options);
-    if (!page) return;
+    if (!page) throw new Error('Missing API response');
     if (!result) result = page.data;
     else if (Array.isArray(result)) result.push(...page.data);
     else {
@@ -93,6 +132,22 @@ async function apiRequest(path, options = {}) {
 }
 
 async function requestPage(path, options = {}, retried = false) {
+  // Measure a complete logical request, including a possible token refresh.
+  if (typeof window === 'undefined' || retried) return sendRequest(path, options, retried);
+  const start = performance.now();
+  let failed = true;
+  try {
+    const result = await sendRequest(path, options, false);
+    failed = false;
+    return result;
+  } finally {
+    window.dispatchEvent(new CustomEvent('tally:request', {
+      detail: {ms: performance.now() - start, failed}
+    }));
+  }
+}
+
+async function sendRequest(path, options, retried) {
   const token = getAuthToken();
   const normalizedPath = path.startsWith('/api/') ? path : `/api${path.startsWith('/') ? '' : '/'}${path}`;
   const fullUrl = `${API_ORIGIN}${normalizedPath}`;
@@ -130,18 +185,19 @@ async function requestPage(path, options = {}, retried = false) {
     if (typeof window !== 'undefined' && !window.location.pathname.endsWith('login.html')) {
       window.location.href = 'login.html';
     }
-    return;
+    throw Object.assign(new Error('Please sign in again.'), {status: 401});
   }
 
   let data = {};
   try {
     data = await response.json();
   } catch (err) {
-    console.error('Failed to parse API response JSON:', err);
+    throw new Error('Unexpected server response. Reload to check the saved state.');
   }
 
-  if (!response.ok) {
-    throw new Error(data.message || `Request failed (${response.status})`);
+  if (!response.ok || data?.success === false) {
+    const reason = Object.values(data?.errors || {})[0] || data?.message || `Request failed (${response.status})`;
+    throw Object.assign(new Error(reason), {status: response.status});
   }
 
   return {data, cursor: response.headers.get("X-Next-Cursor")};

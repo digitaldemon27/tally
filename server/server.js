@@ -18,7 +18,7 @@ const port = process.env.PORT || 4000;
 app.use(express.json({ limit: '1mb' })); // limiting payload to protect from DoS
 app.use(cookieParser());
 const allowedOrigins = [
-    ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173','http://localhost:3000']),
+    ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173','http://127.0.0.1:5173','http://localhost:3000']),
     process.env.FRONTEND_URL
 ].filter(Boolean);
 

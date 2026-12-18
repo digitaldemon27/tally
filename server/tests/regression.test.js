@@ -106,7 +106,7 @@ test('client stops after one retry and uses same-origin production requests', as
       return url.endsWith('/refresh') ? {ok: true, json: async () => ({accessToken: 'new'})} : {status: 401};
     }});
   vm.runInContext(readFileSync(new URL('../../client/js/api-client.js', import.meta.url), 'utf8'), ctx);
-  await ctx.apiRequest('/identity');
+  await assert.rejects(ctx.apiRequest('/identity'), {status: 401});
   assert.deepEqual(urls, ['/api/identity', '/api/auth/refresh', '/api/identity']);
 });
 

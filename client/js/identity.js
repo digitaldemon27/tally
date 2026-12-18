@@ -11,7 +11,7 @@
  * - PATCH /api/votes/:id
  * - DELETE /api/votes/:id
  *
- * Leaves Buddy System mock-only per specification.
+ * Buddy access and message history load alongside active habits.
  */
 
 let STATE_IDENTITY_DETAIL = null;
@@ -47,8 +47,8 @@ async function initIdentityPage() {
     STATE_IDENTITY_DETAIL = res?.data || res;
   } catch (err) {
     console.error('Failed to fetch identity detail:', err);
-    document.getElementById('identity-detail-heading').textContent = 'Identity not found';
-    if (habitList) habitList.innerHTML = '';
+    document.getElementById('identity-detail-heading').textContent = err.status === 404 ? 'Identity not found' : 'Unable to load identity';
+    habitList.textContent = err.message;
     return;
   }
 
@@ -95,17 +95,31 @@ async function initIdentityPage() {
   if (closeAiBtn) {
     closeAiBtn.addEventListener('click', () => {
       const container = document.getElementById('ai-insights-container');
+      ++insightsVersion;
       if (container) container.style.display = 'none';
     });
   }
 
-  // Wire Show Archived Toggle
   const toggleArchived = document.getElementById('toggle-show-archived');
   if (toggleArchived) {
-    toggleArchived.addEventListener('change', async (e) => {
-      SHOW_ARCHIVED = e.target.checked;
-      if (SHOW_ARCHIVED) await loadHabits(identityId);
-      else renderHabits();
+    toggleArchived.checked = false;
+    toggleArchived.disabled = true;
+    toggleArchived.addEventListener('change', async () => {
+      if (toggleArchived.checked) {
+        toggleArchived.disabled = true;
+        try {
+          const archived = await apiRequest(`/identity/${identityId}/habits?stats=true&archived=true`);
+          STATE_HABITS = STATE_HABITS.filter(h => !h.isArchived).concat(archived.data);
+          Object.assign(STATE_VOTE_SUMMARIES, archived.stats);
+        } catch (err) {
+          toggleArchived.checked = false;
+          alert('Could not load archived habits. ' + err.message);
+        } finally {
+          toggleArchived.disabled = false;
+        }
+      }
+      SHOW_ARCHIVED = toggleArchived.checked;
+      renderHabits();
     });
   }
 
@@ -114,8 +128,11 @@ async function initIdentityPage() {
     if (!e.target.closest('.overflow-menu')) closeAllOverflowMenus();
   });
 
-  await loadHabits(identityId);
+  const loading = loadHabits(identityId);
   loadRecentAISuggestions(identityId);
+  initBuddySectionLive(identityId);
+  await loading;
+  if (toggleArchived) toggleArchived.disabled = false;
 
   // Multi-select bulk delete initialization for habits
   // Multi-select bulk delete and bulk archive initialization for habits
@@ -138,6 +155,7 @@ async function initIdentityPage() {
         renderHabits();
       } catch (err) {
         alert(err.message || 'Failed to delete selected habits.');
+        throw err;
       }
     },
     onArchive: async (ids) => {
@@ -154,6 +172,7 @@ async function initIdentityPage() {
         renderHabits();
       } catch (err) {
         alert(err.message || 'Failed to archive selected habits.');
+        throw err;
       }
     }
   });
@@ -166,28 +185,25 @@ async function initIdentityPage() {
     openBtnEmpty.addEventListener('click', () => openHabitModalForLive('create', null, identityId, openBtnEmpty, () => renderHabits()));
   }
 
-  // Live Buddy section
-  if (typeof initBuddySectionLive === 'function') {
-    initBuddySectionLive(identityId);
-  }
+
 }
 
 async function loadHabits(identityId) {
   try {
-    const [activeRes, archivedRes] = await Promise.all([
-      apiRequest(`/api/identity/${identityId}/habits?stats=true`, { method: 'GET' }),
-      SHOW_ARCHIVED ? apiRequest(`/api/identity/${identityId}/habits?stats=true&archived=true`) : {data: [], stats: {}}
-    ]);
-    const activeList = Array.isArray(activeRes) ? activeRes : (Array.isArray(activeRes?.data) ? activeRes.data : []);
-    const archivedList = Array.isArray(archivedRes) ? archivedRes : (Array.isArray(archivedRes?.data) ? archivedRes.data : []);
-    STATE_HABITS = [...activeList, ...archivedList];
-    STATE_VOTE_SUMMARIES = {...activeRes.stats, ...archivedRes.stats};
+    const result = await apiRequest(`/identity/${identityId}/habits?stats=true`);
+    STATE_HABITS = result.data;
+    STATE_VOTE_SUMMARIES = result.stats;
+    renderHabits();
   } catch (err) {
-    console.error('Failed to load habits:', err);
-    document.getElementById('habit-list').textContent = 'Could not load habits. Refresh to retry.';
-    return;
+    const list = document.getElementById('habit-list');
+    list.textContent = 'Could not load habits. ';
+    const retry = document.createElement('button');
+    retry.className = 'btn btn-ghost';
+    retry.textContent = 'Retry';
+    retry.onclick = () => location.reload();
+    list.append(retry);
+    document.getElementById('identity-stat-consistency').textContent = '—';
   }
-  renderHabits();
 }
 
 function renderIdentityHeaderLive() {
@@ -211,7 +227,7 @@ function renderIdentityHeaderLive() {
   });
   const avgConsistency = active.length ? Math.round(consistencySum / active.length) : 0;
 
-  if (consisEl) consisEl.textContent = `${avgConsistency}%`;
+  if (consisEl) consisEl.textContent = active.some(h => STATE_VOTE_SUMMARIES[getItemId(h)]?.stale) ? '—' : avgConsistency + '%';
 }
 
 function renderHabits() {
@@ -220,6 +236,7 @@ function renderHabits() {
   const emptyState = document.getElementById('habit-empty-state');
   if (!habitList) return;
 
+  document.getElementById('habit-cancel-select-btn')?.click();
   habitList.innerHTML = '';
 
   const visibleHabits = SHOW_ARCHIVED ? STATE_HABITS : STATE_HABITS.filter(h => !h.isArchived);
@@ -246,13 +263,8 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
   const consistency = summary.rollingConsistency || 0;
   const weeklyConsistency = summary.weeklyConsistency || 0;
   const missedYesterday = summary.missedYesterday || false;
-  const activeBuddy = getActiveBuddy(identityId);
-
-  let nmtHtml = '';
-  if (missedYesterday) {
-    const buddyNote = activeBuddy ? ` Your buddy ${escapeHtml(activeBuddy.buddyName)} will be notified.` : '';
-    nmtHtml = `<span class="nmt-indicator nmt-indicator--missed-one">Missed yesterday — cast today's vote to keep going.${buddyNote}</span>`;
-  }
+  const nmtHtml = missedYesterday && !habit.isArchived
+    ? '<span class="nmt-indicator nmt-indicator--missed-one">Missed yesterday? Cast a vote today to keep going.</span>' : '';
 
   const row = document.createElement('div');
   row.className = 'habit-row' + (habit.isArchived ? ' habit-row--archived' : '');
@@ -279,12 +291,12 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
       </div>
       <div class="habit-stats__divider"></div>
       <div class="habit-stat">
-        <span class="habit-stat__value habit-stat__value--consistency">${weeklyConsistency}%</span>
+        <span class="habit-stat__value habit-stat__value--consistency">${summary.stale ? '—' : weeklyConsistency + '%'}</span>
         <span class="habit-stat__label">7-day</span>
       </div>
       <div class="habit-stats__divider"></div>
       <div class="habit-stat">
-        <span class="habit-stat__value habit-stat__value--consistency">${consistency}%</span>
+        <span class="habit-stat__value habit-stat__value--consistency">${summary.stale ? '—' : consistency + '%'}</span>
         <span class="habit-stat__label">30-day</span>
       </div>
     </div>
@@ -293,8 +305,8 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
       class="vote-btn ${votedToday ? 'voted' : 'not-voted'}"
       type="button"
       id="vote-btn-${escapeHtml(hId)}"
-      aria-label="${votedToday ? 'Already voted today for ' + escapeHtml(habit.name) : 'Cast vote for ' + escapeHtml(habit.name)}"
-      ${votedToday ? 'disabled aria-disabled="true"' : ''}
+      aria-label="${votedToday ? 'Undo today’s vote for ' + escapeHtml(habit.name) : 'Cast vote for ' + escapeHtml(habit.name)}"
+      ${habit.isArchived ? 'disabled title="Unarchive to vote"' : ''}
     >
       <span class="vote-btn__icon" aria-hidden="true">${votedToday ? '✓' : '🗳'}</span>
       <span class="vote-btn__label">${votedToday ? 'Voted' : 'Cast vote'}</span>
@@ -323,6 +335,7 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
   // Wire vote button for reversible voting
   const voteBtn = row.querySelector('.vote-btn');
   if (voteBtn) {
+    if (pendingVotes.has(hId)) voteBtn.disabled = true;
     voteBtn.addEventListener('click', () => {
       const isVoted = voteBtn.classList.contains('voted');
       if (isVoted) {
@@ -378,90 +391,60 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
   return row;
 }
 
-async function castVoteLive(habitId, identityId, voteBtn, onUpdate) {
-  voteBtn.disabled = true;
-  voteBtn.classList.add('vote-casting');
+const pendingVotes = new Set();
 
+async function changeVote(habitId, identityId, voteBtn, onUpdate, voted) {
+  if (pendingVotes.has(habitId)) return false;
+  pendingVotes.add(habitId);
+  if (voteBtn) voteBtn.disabled = true;
+  const previous = STATE_VOTE_SUMMARIES[habitId] || {};
   try {
-    const res = await apiRequest('/api/votes', {
-      method: 'POST',
-      body: JSON.stringify({ identityId, habitId })
-    });
-
-    voteBtn.disabled = false;
-    voteBtn.classList.remove('vote-casting');
-    voteBtn.classList.replace('not-voted', 'voted');
-    voteBtn.setAttribute('aria-label', 'Already voted today — click to undo');
-    voteBtn.title = 'Click to undo today\'s vote';
-    voteBtn.querySelector('.vote-btn__icon').textContent = '✓';
-    voteBtn.querySelector('.vote-btn__label').textContent = 'Voted';
-
-    // Refresh vote summary for this habit
+    let saved = false;
     try {
-      const summary = await apiRequest(`/api/votes/summary?habitId=${habitId}`, { method: 'GET' });
-      if (summary) {
-        summary.votedToday = true;
-        STATE_VOTE_SUMMARIES[habitId] = summary;
+      if (voted) {
+        await apiRequest('/votes', {method: 'POST', body: JSON.stringify({identityId, habitId})});
+      } else {
+        await apiRequest('/votes/today?habitId=' + habitId, {method: 'DELETE'});
       }
-    } catch (_) {}
-
-    if (onUpdate) onUpdate();
-
-  } catch (err) {
-    voteBtn.classList.remove('vote-casting');
-    if (err.status === 409 || (err.message && err.message.toLowerCase().includes('already voted'))) {
-      voteBtn.disabled = false;
-      voteBtn.classList.replace('not-voted', 'voted');
-      voteBtn.setAttribute('aria-label', 'Already voted today — click to undo');
-      voteBtn.title = 'Click to undo today\'s vote';
-      voteBtn.querySelector('.vote-btn__icon').textContent = '✓';
-      voteBtn.querySelector('.vote-btn__label').textContent = 'Voted';
-      if (STATE_VOTE_SUMMARIES[habitId]) STATE_VOTE_SUMMARIES[habitId].votedToday = true;
-      if (onUpdate) onUpdate();
-    } else {
-      voteBtn.disabled = false;
-      alert(err.message || 'Failed to cast vote.');
+      saved = true;
+    } catch (err) {
+      // Another tab may already have made this change.
+      if (err.status !== (voted ? 409 : 404)) throw err;
     }
+
+    try {
+      const summary = await apiRequest('/votes/summary?habitId=' + habitId);
+      STATE_VOTE_SUMMARIES[habitId] = summary;
+      if (summary.votedToday !== voted) {
+        alert('The vote changed elsewhere. Showing the latest saved state.');
+        return false;
+      }
+    } catch {
+      if (saved) {
+        const delta = Boolean(previous.votedToday) === voted ? 0 : voted ? 1 : -1;
+        STATE_VOTE_SUMMARIES[habitId] = {...previous, votedToday: voted,
+          totalVotes: Math.max(0, (previous.totalVotes || 0) + delta), stale: true};
+      }
+      alert(saved ? 'Vote updated. Reload to refresh consistency.' : 'Reload to check the current vote.');
+      return saved;
+    }
+    return true;
+  } catch (err) {
+    alert(err.message || 'Could not update vote. Reload to check the saved state.');
+    return false;
+  } finally {
+    pendingVotes.delete(habitId);
+    if (voteBtn) voteBtn.disabled = false;
+    onUpdate?.();
   }
 }
 
-async function unvoteLive(habitId, voteBtn, onUpdate) {
-  if (voteBtn) voteBtn.disabled = true;
-  try {
-    await apiRequest(`/api/votes/today?habitId=${habitId}`, { method: 'DELETE' });
+function castVoteLive(habitId, identityId, voteBtn, onUpdate) {
+  return changeVote(habitId, identityId, voteBtn, onUpdate, true);
+}
 
-    if (STATE_VOTE_SUMMARIES[habitId]) {
-      STATE_VOTE_SUMMARIES[habitId].votedToday = false;
-      if (STATE_VOTE_SUMMARIES[habitId].totalVotes > 0) {
-        STATE_VOTE_SUMMARIES[habitId].totalVotes--;
-      }
-    }
-
-    if (voteBtn) {
-      voteBtn.disabled = false;
-      voteBtn.classList.replace('voted', 'not-voted');
-      voteBtn.setAttribute('aria-label', 'Cast vote');
-      voteBtn.removeAttribute('title');
-      const icon = voteBtn.querySelector('.vote-btn__icon');
-      const label = voteBtn.querySelector('.vote-btn__label');
-      if (icon) icon.textContent = '🗳';
-      if (label) label.textContent = 'Cast vote';
-    }
-
-    // Refresh vote summary for this habit
-    try {
-      const summary = await apiRequest(`/api/votes/summary?habitId=${habitId}`, { method: 'GET' });
-      if (summary) {
-        summary.votedToday = false;
-        STATE_VOTE_SUMMARIES[habitId] = summary;
-      }
-    } catch (_) {}
-
-    if (onUpdate) onUpdate();
-  } catch (err) {
-    if (voteBtn) voteBtn.disabled = false;
-    alert(err.message || 'Failed to remove today\'s vote.');
-  }
+function unvoteLive(habitId, voteBtn, onUpdate) {
+  return changeVote(habitId, null, voteBtn, onUpdate, false);
 }
 
 function wireHabitModalLive(triggerBtn, identityId, onSuccess) {
@@ -498,12 +481,13 @@ function openHabitModalForLive(mode, habit, identityId, triggerEl, onSuccess) {
   const isVoted = editId && STATE_VOTE_SUMMARIES[editId]?.votedToday;
 
   if (undoVoteBtn) {
+    undoVoteBtn.disabled = false;
     if (mode === 'edit' && isVoted) {
       undoVoteBtn.style.display = 'flex';
       undoVoteBtn.onclick = async () => {
         undoVoteBtn.disabled = true;
-        await unvoteLive(editId, null, onSuccess);
-        closeModal('habit-modal-overlay');
+        if (await unvoteLive(editId, null, onSuccess)) closeModal('habit-modal-overlay');
+        undoVoteBtn.disabled = false;
       };
     } else {
       undoVoteBtn.style.display = 'none';
@@ -585,6 +569,7 @@ function openHabitModalForLive(mode, habit, identityId, triggerEl, onSuccess) {
 
   freshForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submitBtn.disabled) return;
     if (!checkValidation(true)) {
       updateHabitSubmitState();
       return;
@@ -601,7 +586,7 @@ function openHabitModalForLive(mode, habit, identityId, triggerEl, onSuccess) {
           method: 'PATCH',
           body: JSON.stringify({ name })
         });
-        const updatedObj = updated.data || updated;
+        const updatedObj = updated.habit || updated.data || updated;
         const idx = STATE_HABITS.findIndex(h => getItemId(h) === editId);
         if (idx !== -1) STATE_HABITS[idx] = updatedObj;
       } else {
@@ -704,7 +689,7 @@ function openIdentityEditFromDetailLive(identity, triggerEl) {
   // Clear previous validation state
   clearFieldState(nameInput, 'error-iei-name', 'error-iei-name-text', 'iei-icon-name');
 
-  freshForm.querySelector('#iei-close') && (freshForm.querySelector('#iei-close').onclick = () => closeModal('identity-edit-inline-overlay'));
+  overlay.querySelector('#iei-close').onclick = () => closeModal('identity-edit-inline-overlay');
 
   const checkValidation = (showError = false) => {
     const nameVal = nameInput.value.trim();
@@ -770,13 +755,14 @@ function openIdentityEditFromDetailLive(identity, triggerEl) {
 
   freshForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submitBtn.disabled) return;
     if (!checkValidation(true)) {
       updateState();
       return;
     }
 
     const name = nameInput.value.trim();
-    const description = descInput.value.trim() || null;
+    const description = descInput.value.trim();
     const color = freshForm.querySelector('input[name="iei-color"]:checked')?.value || identity.color;
 
     submitBtn.disabled = true;
@@ -787,6 +773,7 @@ function openIdentityEditFromDetailLive(identity, triggerEl) {
         body: JSON.stringify({ name, description, color })
       });
       STATE_IDENTITY_DETAIL = res.identity || res.data || res;
+      document.title = STATE_IDENTITY_DETAIL.name + ' — Tally';
       renderIdentityHeaderLive();
       closeModal('identity-edit-inline-overlay');
     } catch (err) {
@@ -808,7 +795,9 @@ function openIdentityEditFromDetailLive(identity, triggerEl) {
    AI INSIGHTS INTEGRATION
    ============================================================ */
 
+let insightsVersion = 0;
 async function generateAIInsights(identityId, aiBtn) {
+  ++insightsVersion;
   const container = document.getElementById('ai-insights-container');
   const content = document.getElementById('ai-insights-content');
   if (!container || !content) return;
@@ -839,12 +828,14 @@ async function generateAIInsights(identityId, aiBtn) {
 }
 
 async function loadRecentAISuggestions(identityId) {
+  const version = insightsVersion;
   const container = document.getElementById('ai-insights-container');
   const content = document.getElementById('ai-insights-content');
   if (!container || !content) return;
 
   try {
-    const res = await apiRequest(`/ai-suggestions/${identityId}`, { method: 'GET' });
+    const res = await apiRequest(`/ai-suggestions/${identityId}?limit=1`, { method: 'GET' });
+    if (version !== insightsVersion) return;
     const suggestions = Array.isArray(res?.suggestions) ? res.suggestions : (Array.isArray(res) ? res : []);
     if (suggestions.length > 0) {
       container.style.display = 'block';
@@ -856,30 +847,33 @@ async function loadRecentAISuggestions(identityId) {
 function renderAISuggestionContent(suggestion, contentEl) {
   if (!suggestion) return;
 
-  const deepening = suggestion.identityDeepening || '';
-  const habitSuggestions = Array.isArray(suggestion.habitSuggestions) ? suggestion.habitSuggestions : [];
-
-  contentEl.innerHTML = `
-    ${deepening ? `
-      <div style="margin-bottom:var(--space-4); background:var(--surface-secondary, rgba(0,0,0,0.03)); padding:var(--space-3) var(--space-4); border-radius:var(--radius-md);">
-        <p style="font-size:0.9375rem; color:var(--text-main); font-style:italic; margin:0;">
-          "${escapeHtml(deepening)}"
-        </p>
-      </div>` : ''}
-
-    ${habitSuggestions.length > 0 ? `
-      <div style="display:flex; flex-direction:column; gap:var(--space-3);">
-        ${habitSuggestions.map(s => `
-          <div style="border-left:3px solid var(--moss); padding-left:var(--space-3);">
-            <p style="font-weight:600; font-size:0.875rem; margin:0 0 var(--space-1) 0; color:var(--text-main);">
-              ${escapeHtml(s.habitName || 'Habit Suggestion')}
-            </p>
-            ${s.observation ? `<p style="font-size:0.8125rem; color:var(--text-muted); margin:0 0 var(--space-1) 0;"><strong>Observation:</strong> ${escapeHtml(s.observation)}</p>` : ''}
-            ${s.recommendation ? `<p style="font-size:0.8125rem; color:var(--moss); margin:0;"><strong>Recommendation:</strong> ${escapeHtml(s.recommendation)}</p>` : ''}
-          </div>
-        `).join('')}
-      </div>` : ''}
-  `;
+  contentEl.replaceChildren();
+  function add(title, message) {
+    if (!title && !message) return;
+    const card = document.createElement('section');
+    card.className = 'insight-message';
+    if (title) {
+      const heading = document.createElement('h4');
+      heading.textContent = title;
+      card.append(heading);
+    }
+    if (message) {
+      const body = document.createElement('p');
+      body.textContent = message;
+      card.append(body);
+    }
+    contentEl.append(card);
+  }
+  const insight = suggestion.identityDeepening;
+  if (typeof insight === 'string') add('', insight);
+  else if (insight) {
+    add(insight.title, insight.message);
+    add(insight.suggestedHabit?.name, insight.suggestedHabit?.rationale);
+  }
+  for (const item of suggestion.habitSuggestions || []) {
+    add([item.habitName, item.title].filter(Boolean).join(' · '),
+        item.message || [item.observation, item.recommendation].filter(Boolean).join(' '));
+  }
 }
 
 /* ============================================================
@@ -887,12 +881,15 @@ function renderAISuggestionContent(suggestion, contentEl) {
    ============================================================ */
 
 let _historyPanelOpen = false;
+let historyRequest = 0;
+let historyTrigger;
 const _tooltip = () => document.getElementById('vg-tooltip');
 
 function openHabitHistory(habitId, habitName) {
   const overlay = document.getElementById('history-overlay');
   const body    = document.getElementById('history-body');
-  const skel    = document.getElementById('history-skeleton');
+  const request = ++historyRequest;
+  if (!_historyPanelOpen) historyTrigger = document.activeElement;
   const titleEl = document.getElementById('history-panel-title');
   const pill    = document.getElementById('history-trend-pill');
   if (!overlay || !body) return;
@@ -908,41 +905,39 @@ function openHabitHistory(habitId, habitName) {
   document.body.style.overflow = 'hidden';
   _historyPanelOpen = true;
 
-  // Focus close button for a11y
-  setTimeout(() => document.getElementById('history-close-btn')?.focus(), 80);
-
-  // Wire close
   const closeBtn = document.getElementById('history-close-btn');
-  const backdrop = document.getElementById('history-backdrop');
-  const handleClose = () => closeHistoryPanel();
-  closeBtn?.addEventListener('click', handleClose, { once: true });
-  backdrop?.addEventListener('click', handleClose, { once: true });
-
-  // Keyboard close
-  const escListener = (e) => { if (e.key === 'Escape' && _historyPanelOpen) closeHistoryPanel(); };
-  document.addEventListener('keydown', escListener, { once: true });
+  closeBtn.onclick = closeHistoryPanel;
+  closeBtn.focus();
+  document.getElementById('history-backdrop').onclick = closeHistoryPanel;
+  document.addEventListener('keydown', historyKeys);
 
   // Fetch and render
   apiRequest(`/api/habits/${habitId}/history`, { method: 'GET' })
     .then(res => {
-      const data = res?.data || res;
-      body.innerHTML = '';
-      renderHistoryPanel(body, data);
+      if (request !== historyRequest) return;
+      body.replaceChildren();
+      renderHistoryPanel(body, res?.data || res);
     })
     .catch(err => {
-      body.innerHTML = `
-        <div style="padding:var(--space-8); text-align:center;">
-          <p style="color:var(--error); font-size:0.9375rem; margin-bottom:var(--space-4);">
-            Could not load history. ${escapeHtml(err?.message || 'Please try again.')}
-          </p>
-          <button class="btn btn-ghost" onclick="openHabitHistory('${habitId}','${escapeHtml(habitName)}')">
-            Retry
-          </button>
-        </div>`;
+      if (request !== historyRequest) return;
+      body.textContent = 'Could not load history. ' + err.message;
+      const retry = document.createElement('button');
+      retry.className = 'btn btn-ghost';
+      retry.textContent = 'Retry';
+      retry.onclick = () => openHabitHistory(habitId, habitName);
+      body.append(retry);
     });
 }
 
+function historyKeys(event) {
+  if (event.key === 'Escape') closeHistoryPanel();
+  if (event.key === 'Tab') trapFocus(event, document.getElementById('history-overlay'));
+}
+
 function closeHistoryPanel() {
+  ++historyRequest;
+  document.removeEventListener('keydown', historyKeys);
+  historyTrigger?.focus();
   const overlay = document.getElementById('history-overlay');
   if (!overlay) return;
   overlay.classList.remove('is-open');

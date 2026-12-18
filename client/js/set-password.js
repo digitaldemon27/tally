@@ -111,6 +111,7 @@ function initSetPasswordForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submitBtn.disabled) return;
 
     const pwOk = validatePassword(passwordInput);
     const cfmOk = validatePasswordConfirm(confirmInput, passwordInput);
@@ -161,7 +162,7 @@ function initSetPasswordForm() {
         formSuccess.focus();
 
         setTimeout(() => {
-          window.location.href = 'dashboard.html';
+          window.location.href = sessionStorage.getItem('pendingBuddy') ? 'buddy-claim.html' : 'dashboard.html';
         }, 1500);
       }
 

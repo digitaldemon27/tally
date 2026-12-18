@@ -79,7 +79,7 @@
           <!-- cards injected by initDashboard() -->
         </div>
 
-        <!-- Empty state — shown when MOCK_IDENTITIES is empty -->
+        <!-- Empty state — shown when the account has no identities -->
         <div class="dashboard-empty" id="identity-empty-state" style="display:none;" aria-live="polite">
           <div class="form-success__icon" aria-hidden="true">🗳️</div>
           <h2 style="margin-bottom: var(--space-3);">No identities yet</h2>
@@ -94,6 +94,8 @@
           >
             + New Identity
           </button>
+        </div>
+
         <!-- Buddies section — list of identities where you are an accountability buddy -->
         <div id="buddies-support-section" style="margin-top: var(--space-12); padding-top: var(--space-8); border-top: 1.5px solid var(--stone-dark);">
           <div class="dashboard-section-head" style="margin-bottom: var(--space-6); display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:var(--space-4);">

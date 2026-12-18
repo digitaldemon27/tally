@@ -55,49 +55,33 @@ let userAccountCreatedAt = null;
  * Loads today's entries on page open.
  * TODO: replace with real call — route: GET /api/scorecard/today
  */
-async function fetchTodayEntries() {
-  setMainLoading(true);
-  try {
-    // apiRequest attaches Authorization and X-Timezone headers automatically.
-    const data = await apiRequest('/scorecard/today');
-    // Backend returns: { success: true, entries: [...], accountCreatedAt: "..." }
-    todayEntries = data.entries;
-    if (data.accountCreatedAt) {
-      userAccountCreatedAt = data.accountCreatedAt;
-    }
-    currentViewDate = 'today';
-    renderTodayEntries();
-    updateSidebarActiveDate('today');
-  } catch (err) {
-    showMainError(err.message);
-  } finally {
-    setMainLoading(false);
-  }
-}
+let dateRequest = 0;
+function fetchTodayEntries() { return fetchEntriesForDate('today'); }
 
-/**
- * Loads a historical date's entries (read-only — no add/edit/delete).
- * TODO: replace with real call — route: GET /api/scorecard/:date
- * @param {string} dateString — ISO date string, e.g. '2026-07-28'
- */
-async function fetchEntriesForDate(dateString) {
+async function fetchEntriesForDate(date) {
+  const request = ++dateRequest;
   setMainLoading(true);
+  document.getElementById('main-error')?.classList.remove('visible');
+  document.getElementById('sidebar-error')?.classList.remove('visible');
   try {
-    // Backend validates the date and returns 400 for invalid/out-of-range.
-    // The 400 message ('Invalid date' or 'Date out of range') is meaningful
-    // and shown directly in the sidebar area — not a generic error.
-    const data = await apiRequest(`/scorecard/${dateString}`);
-    // Historical view: render read-only (no kebab menus, no add-entry button)
-    currentViewDate = dateString;
-    renderHistoricalEntries(data.entries, dateString);
-    updateSidebarActiveDate(dateString);
+    const data = await apiRequest('/scorecard/' + date);
+    if (request !== dateRequest) return;
+    currentViewDate = date;
+    if (date === 'today') {
+      todayEntries = data.entries;
+      userAccountCreatedAt = data.accountCreatedAt || userAccountCreatedAt;
+      renderTodayEntries();
+    } else {
+      renderHistoricalEntries(data.entries, date);
+    }
+    updateSidebarActiveDate(date);
   } catch (err) {
-    // 400 errors from getByDateController have specific, user-meaningful messages —
-    // show them in the sidebar zone next to the date list, not in the main window.
-    showSidebarError(err.message);
-    setMainLoading(false);
+    if (request === dateRequest) {
+      if (date === 'today') showMainError(err.message);
+      else showSidebarError(err.message);
+    }
   } finally {
-    setMainLoading(false);
+    if (request === dateRequest) setMainLoading(false);
   }
 }
 
@@ -172,6 +156,8 @@ function renderTodayEntries() {
   list.innerHTML = '';
 
   if (todayEntries.length === 0) {
+    const text = empty?.querySelector('.empty-state__text');
+    if (text) text.textContent = 'No entries yet today. Choose Add Entry to start your scorecard.';
     if (empty) empty.style.display = 'block';
     return;
   }
@@ -425,6 +411,9 @@ function renderCalendar() {
     btn.textContent = day;
     btn.className = 'cal-day-btn';
     btn.dataset.date = dateStr;
+    btn.setAttribute('aria-label', formatDateLong(dObj));
+    btn.setAttribute('aria-pressed', String(dateStr === activeVal));
+    if (dateStr === todayStr) btn.setAttribute('aria-current', 'date');
 
     // Calendar day styles
     btn.style.width = '100%';
@@ -519,6 +508,7 @@ function openEntryModal(mode, entry = null) {
   const serverErr = document.getElementById('entry-server-error');
 
   // Reset state
+  document.getElementById('error-entry-note').style.display = 'none';
   clearEntryServerError();
   if (serverErr) serverErr.classList.remove('visible');
 
@@ -567,6 +557,7 @@ function wireEntryModal() {
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (submitBtn.disabled) return;
       clearEntryServerError();
 
       const note  = noteInput.value.trim();
@@ -705,6 +696,10 @@ function closeAllOverflowMenus() {
 
 function setMainLoading(on) {
   const spinner = document.getElementById('main-loading');
+  const main = document.querySelector('.scorecard-main');
+  main?.setAttribute('aria-busy', String(on));
+  document.getElementById('entry-list').inert = on;
+  document.getElementById('open-entry-modal-btn').disabled = on;
   if (spinner) spinner.style.display = on ? 'flex' : 'none';
 }
 
@@ -799,7 +794,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           todayEntries = todayEntries.filter(e => !ids.includes(e._id));
           renderTodayEntries();
         } catch (err) {
-          showMainError(err.message || 'Failed to delete selected entries.');
+          alert(err.message || 'Failed to delete selected entries.');
+          throw err;
         }
       }
     });

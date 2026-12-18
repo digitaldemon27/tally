@@ -5,8 +5,7 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   if (getAuthToken()) {
-    window.location.href = sessionStorage.getItem('pendingBuddy')
-          ? 'buddy-claim.html?token=' + encodeURIComponent(sessionStorage.getItem('pendingBuddy')) : 'dashboard.html';
+    window.location.href = sessionStorage.getItem('pendingBuddy') ? 'buddy-claim.html' : 'dashboard.html';
     return;
   }
   initLoginForm();
@@ -123,7 +122,7 @@ function initLoginForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    console.log('[login] submit handler triggered');
+    if (submitBtn.disabled) return;
     hideServerError();
 
     // Mark both as blurred to force errors to show if they click submit immediately
@@ -153,35 +152,15 @@ function initLoginForm() {
 
       if (data && data.accessToken) {
         setAuthToken(data.accessToken);
-        window.location.href = sessionStorage.getItem('pendingBuddy')
-          ? 'buddy-claim.html?token=' + encodeURIComponent(sessionStorage.getItem('pendingBuddy')) : 'dashboard.html';
+        window.location.href = sessionStorage.getItem('pendingBuddy') ? 'buddy-claim.html' : 'dashboard.html';
       } else {
         throw new Error(data.message || 'Incorrect username/email or password.');
       }
     } catch (err) {
-      console.error('[login] error during login request', err);
-
-      let displayError = 'Incorrect username/email or password.';
-      // Check if network issue or 5xx server error
-      if (
-        err.message.includes('Network error') ||
-        err.message.includes('500') ||
-        err.message.includes('502') ||
-        err.message.includes('503') ||
-        err.message.includes('504')
-      ) {
-        displayError = 'Something went wrong. Please try again.';
-      }
-
-      showServerError(displayError);
+      showServerError(err.status === 401 ? 'Incorrect username/email or password.' : err.message);
       submitBtn.disabled = false;
       submitBtn.textContent = originalText;
       updateSubmitState();
     }
-  });
-
-  // Debug: log click events on the submit button to ensure it's interactive
-  submitBtn.addEventListener('click', (ev) => {
-    console.log('[login] submit button clicked — disabled=', submitBtn.disabled);
   });
 }

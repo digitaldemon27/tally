@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "Identity & vote-based habit tracker landing page",
   "scripts": {
-    "dev": "vite client --open",
-    "preview": "vite preview client"
+    "dev": "node scripts/dev.mjs",
+    "preview": "vite preview client",
+    "test": "npm --prefix tests test && npm --prefix server test"
   },
   "keywords": [],
   "author": "",

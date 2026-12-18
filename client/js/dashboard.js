@@ -8,7 +8,6 @@
  */
 
 let STATE_IDENTITIES = [];
-let STATE_HABITS_BY_IDENTITY = {};
 
 document.addEventListener('DOMContentLoaded', () => {
   initDashboardPage();
@@ -22,38 +21,6 @@ async function initDashboardPage() {
   const emptyState = document.getElementById('identity-empty-state');
   const openBtn = document.getElementById('open-identity-modal-btn');
   const openBtnEmpty = document.getElementById('open-identity-modal-empty-btn');
-
-  // Wire sign-out link
-  const navSignout = document.getElementById('nav-logout-btn') || document.getElementById('nav-signout');
-  if (navSignout) {
-    navSignout.addEventListener('click', async (e) => {
-      e.preventDefault();
-      try {
-        await apiRequest('/auth/logout', { method: 'POST' });
-      } catch (err) {
-        console.warn('Logout error:', err);
-      } finally {
-        removeAuthToken();
-        window.location.href = 'login.html';
-      }
-    });
-  }
-
-  // Wire logout-all link
-  const navLogoutAll = document.getElementById('nav-logout-all-btn');
-  if (navLogoutAll) {
-    navLogoutAll.addEventListener('click', async (e) => {
-      e.preventDefault();
-      try {
-        await apiRequest('/auth/logout-all', { method: 'POST' });
-      } catch (err) {
-        console.warn('Logout-all error:', err);
-      } finally {
-        removeAuthToken();
-        window.location.href = 'login.html';
-      }
-    });
-  }
 
   // Close overflow menus when clicking outside
   document.addEventListener('click', (e) => {
@@ -79,6 +46,7 @@ async function initDashboardPage() {
     return;
   }
 
+  let buddyRequest = 0;
   renderGrid();
   renderBuddiesSection();
 
@@ -117,6 +85,7 @@ async function initDashboardPage() {
       }
 
       try {
+        if (!/^[a-f0-9]{64}$/.test(token)) throw Error('Paste a valid Tally invitation link.');
         await apiRequest(`/api/buddy/claim/${token}`, { method: 'POST' });
         claimInput.value = '';
         renderBuddiesSection();
@@ -152,6 +121,7 @@ async function initDashboardPage() {
         renderGrid();
       } catch (err) {
         alert(err.message || 'Failed to delete selected identities.');
+        throw err;
       }
     }
   });
@@ -178,6 +148,7 @@ async function initDashboardPage() {
   }
 
   async function renderBuddiesSection() {
+    const request = ++buddyRequest;
     const buddiesSection = document.getElementById('buddies-support-section');
     const buddiesGrid = document.getElementById('buddies-grid');
     const emptyState = document.getElementById('buddies-empty-state');
@@ -185,6 +156,7 @@ async function initDashboardPage() {
 
     try {
       const res = await apiRequest('/api/buddy', { method: 'GET' });
+      if (request !== buddyRequest) return;
       const pairings = Array.isArray(res?.pairings) ? res.pairings : (Array.isArray(res) ? res : []);
 
       buddiesSection.style.display = 'block';
@@ -233,7 +205,10 @@ async function initDashboardPage() {
         buddiesGrid.appendChild(card);
       });
     } catch (err) {
-      console.error('Failed to load buddy dashboard:', err);
+      if (request !== buddyRequest) return;
+      buddiesSection.style.display = 'block';
+      buddiesGrid.style.display = 'block';
+      buddiesGrid.textContent = 'Unable to load buddy identities. Refresh to retry.';
     }
   }
 }
@@ -294,7 +269,7 @@ function buildIdentityCardLive(identity, onUpdate) {
     </div>
   `;
 
-  // Fetch live habits & stats for this card
+  // Render the grouped statistics returned with the dashboard.
   loadCardStats(identity, article);
 
   // Card click navigation (toggles checkbox if in selection/delete-selection mode)
@@ -340,7 +315,7 @@ function buildIdentityCardLive(identity, onUpdate) {
   return article;
 }
 
-async function loadCardStats(identity, cardEl) {
+function loadCardStats(identity, cardEl) {
   const id = getItemId(identity);
   const statsContainer = cardEl.querySelector(`#stats-${id}`);
   if (!statsContainer) return;
@@ -489,6 +464,7 @@ function openIdentityModalLive(mode, identity, triggerEl, onSuccess) {
 
   freshForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submitBtn.disabled) return;
     if (!checkValidation(true)) {
       updateState();
       return;
