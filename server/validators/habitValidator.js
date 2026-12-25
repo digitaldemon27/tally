@@ -10,6 +10,8 @@ import { z } from "zod";
  * - Must contain at least one alphanumeric character (cannot be only special characters/whitespace)
  */
 export const habitNameSchema = z.object({
+  cue: z.string().trim().max(100).optional(),
+  privateHabit: z.boolean().optional(),
   name: z
     .string({ required_error: "Name is required" })
     .trim()

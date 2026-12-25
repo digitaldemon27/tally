@@ -23,7 +23,7 @@ router.get("/", authenticateJWT, (req, res, next) => {
 router.patch("/archive", authenticateJWT, archiveBulkHabits);
 router.get("/:id/history", authenticateJWT, validateObjectId, getHabitHistory);
 router.get("/:id", authenticateJWT, validateObjectId, getHabitById);
-router.patch("/:id", authenticateJWT, validateObjectId, updateHabit);
+router.patch("/:id", authenticateJWT, validateObjectId, validate(habitNameSchema), updateHabit);
 router.patch("/:id/archive", authenticateJWT, validateObjectId, archiveHabitToggle);
 router.delete("/", authenticateJWT, deleteBulkHabits);
 

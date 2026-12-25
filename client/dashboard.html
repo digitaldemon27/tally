@@ -23,7 +23,7 @@
     <nav class="site-nav" role="navigation" aria-label="Main navigation">
       <div class="nav-inner container">
 
-        <a href="/" class="nav-logo" aria-label="Tally home">
+        <a href="today.html" class="nav-logo" aria-label="Tally home">
           <span class="tally-mark" aria-hidden="true">
             <svg width="22" height="20" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <line x1="2"  y1="2" x2="2"  y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
@@ -37,8 +37,9 @@
         </a>
 
         <ul class="nav-links" role="list">
-          <li><span class="nav-link" aria-current="page">Dashboard</span></li>
-          <li><a href="scorecard.html" class="nav-link">Scorecard</a></li>
+          <li><a href="today.html" class="nav-link">Today</a></li>
+          <li><span class="nav-link" aria-current="page">Identities</span></li>
+          <li><a href="scorecard.html" class="nav-link">Reflection</a></li>
           <li>
             <button class="btn btn-ghost" id="nav-logout-btn" type="button">Sign out</button>
           </li>
@@ -60,9 +61,6 @@
           <div>
             <p class="eyebrow">Your journey</p>
             <h1 class="section-title" id="dashboard-heading">Your Identities</h1>
-            <p class="section-subtitle">
-              Each identity is a statement about who you're becoming. Every habit you complete casts a vote for it.
-            </p>
           </div>
           <button
             class="btn btn-primary"
@@ -96,8 +94,9 @@
           </button>
         </div>
 
+        <details id="sharing" class="t-panel"><summary id="sharing-summary">Buddy sharing</summary>
         <!-- Buddies section — list of identities where you are an accountability buddy -->
-        <div id="buddies-support-section" style="margin-top: var(--space-12); padding-top: var(--space-8); border-top: 1.5px solid var(--stone-dark);">
+        <div id="buddies-support-section" style="margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1.5px solid var(--stone-dark);">
           <div class="dashboard-section-head" style="margin-bottom: var(--space-6); display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:var(--space-4);">
             <div>
               <p class="eyebrow">Partnership</p>
@@ -134,7 +133,7 @@
               You aren't supporting any buddies yet. Paste an invite link or code above to get started.
             </p>
           </div>
-        </div>
+        </div></details>
 
       </div>
     </section>
@@ -189,7 +188,7 @@
               placeholder="e.g. Athlete, Reader, Early Riser"
               aria-required="true"
               aria-describedby="error-identity-name"
-              maxlength="40"
+              maxlength="50"
               autocomplete="off"
             />
             <span class="field-status-icon" id="icon-identity-name" aria-hidden="true"></span>
@@ -300,21 +299,19 @@
       <div class="footer-inner">
         <div>
           <p class="footer-logo">Tally</p>
-          <p class="footer-tagline">An identity-based habit tracker.<br>Votes only ever accumulate.</p>
+          <p class="footer-tagline">An identity-based habit tracker.<br>A missed day keeps your progress intact.</p>
         </div>
         <div>
           <p class="footer-col-title">Product</p>
           <ul class="footer-links" role="list">
-            <li><a href="dashboard.html" class="footer-link">Dashboard</a></li>
+            <li><a href="dashboard.html" class="footer-link">Identities</a></li>
             <li><a href="/#how-it-works"  class="footer-link">How it works</a></li>
           </ul>
         </div>
         <div>
           <p class="footer-col-title">Approach</p>
           <ul class="footer-links" role="list">
-            <li><a href="#" class="footer-link">Our philosophy</a></li>
-            <li><a href="#" class="footer-link">Privacy</a></li>
-            <li><a href="#" class="footer-link">Terms</a></li>
+            <li><a href="index.html#how-it-works" class="footer-link">Our philosophy</a></li>
           </ul>
         </div>
       </div>

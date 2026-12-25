@@ -20,7 +20,7 @@ export const getBuddyHistoryController = async (req, res) => {
             .populate("buddyUserId", "username"), req, res, -1);
 
         const history = pairings.map(p => ({
-            pairingId: p._id,
+            pairingId: p._id, requestedAt:p.requestedAt, commitment:p.commitment,checkDay:p.checkDay,accepted:p.accepted,
             identityId: p.identityId,
             buddyUserId: p.buddyUserId?._id || p.buddyUserId,
             buddyUsername: p.buddyUserId?.username || "Invited Buddy",

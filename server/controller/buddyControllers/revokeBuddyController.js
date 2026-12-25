@@ -1,8 +1,6 @@
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
-import NudgeMessage from "../../schema/nudgeMessageSchema.js";
 import Notification from "../../schema/notificationSchema.js";
 import Identity from "../../schema/identitySchema.js";
-import mongoose from "mongoose";
 
 // DELETE /api/buddy/:identityId
 export const revokeBuddyController = async (req, res) => {
@@ -30,7 +28,7 @@ export const revokeBuddyController = async (req, res) => {
         const identityName = identity ? identity.name : "an identity";
 
         // Soft delete pairing — preserve nudge history and change status to 'revoked'
-        await BuddyPairing.db.transaction(async session => {
+        const revoked = await BuddyPairing.db.transaction(async session => {
             const changed = await BuddyPairing.updateOne(
                 { _id: pairing._id, status: pairing.status },
                 { $set: {status: 'revoked'} }, {session}
@@ -42,7 +40,9 @@ export const revokeBuddyController = async (req, res) => {
                     read: false
                 }], {session});
             }
+            return changed.modifiedCount;
         });
+        if (!revoked) return res.status(409).json({success: false, message: "Pairing changed. Please refresh."});
 
         return res.status(200).json({
             success: true,

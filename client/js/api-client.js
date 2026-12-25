@@ -74,14 +74,26 @@ async function requireAuth() {
 if (typeof document !== 'undefined') {
   document.addEventListener('DOMContentLoaded', () => {
     const buttons = document.querySelectorAll('#nav-logout-btn, #nav-logout-all-btn');
+    // Send only the logout event. Credentials stay in memory and HTTP-only cookies.
+    const channel = buttons.length && typeof BroadcastChannel === 'function'
+      ? new BroadcastChannel('tally-session') : null;
+    function signedOut() {
+      removeAuthToken();
+      location.replace('login.html');
+    }
+    if (channel) {
+      channel.onmessage = event => {
+        if (event.data === 'signed-out') signedOut();
+      };
+    }
     for (const button of buttons) {
       button.addEventListener('click', async () => {
         buttons.forEach(b => { b.disabled = true; });
         try {
           if (refreshInFlight) await refreshInFlight;
           await apiRequest(button.id === 'nav-logout-all-btn' ? '/auth/logout-all' : '/auth/logout', {method: 'POST'});
-          removeAuthToken();
-          location.replace('login.html');
+          channel?.postMessage('signed-out');
+          signedOut();
         } catch (err) {
           if (err.status !== 401) alert('Sign out could not be confirmed. Please retry.');
           buttons.forEach(b => { b.disabled = false; });
@@ -121,7 +133,7 @@ async function apiRequest(path, options = {}) {
     else if (Array.isArray(result)) result.push(...page.data);
     else {
       for (const [name, value] of Object.entries(page.data)) {
-        if (Array.isArray(value)) result[name].push(...value);
+        if (Array.isArray(value) && name !== 'dates') result[name].push(...value);
         if (name === 'stats') Object.assign(result.stats, value);
       }
     }

@@ -2,7 +2,7 @@ import User from "../../schema/userSchema.js";
 import redisClient from "../../config/redisConfig.js";
 import { sendVerificationEmail } from "../../src/services/mail.service.js";
 import { pendingUserKey, cooldownKey } from "../../services/sessionService.js";
-import { generateToken } from "../../services/tokenService.js";
+import { generateToken, hashToken } from "../../services/tokenService.js";
 
 
 //----- Registering the new user -------------------
@@ -30,28 +30,30 @@ export const registerUser = async (req, res) => {
                 message: "Email or username already exists",
             });
         }
-        //it means user does not exist , we will generate the payload and map it with a secure token 
-
-        //if the user has requested earlier for sign up and still in the cooldown
-        const isInCooldown = !await redisClient.set(cooldownKey(email), "1", {NX: true, EX: 60});
-        if (isInCooldown) {
+        const token = generateToken();
+        const lock = cooldownKey(email);
+        const key = pendingUserKey(token);
+        if (!await redisClient.set(lock, hashToken(token), {NX: true, EX: 60})) {
             return res.status(429).json({
                 success: false,
                 message: "Please wait 60 seconds before requesting another verification link.",
             });
         }
 
-        //now if we in this line it means mail is not in cooldown so lets generate the token and store the payload into redis
-        const token = generateToken();
-        const tempPayload = { email, username }
-
-        await redisClient.set(pendingUserKey(token), JSON.stringify(tempPayload), { EX: 15 * 60 })
-
-        const verificationLink = `${process.env.FRONTEND_URL || "http://localhost:5173"}/verify-email.html?token=${token}`;
-        await sendVerificationEmail(email, {
-            username,
-            verificationUrl: verificationLink
-        });
+        try {
+            await redisClient.set(key, JSON.stringify({ email, username }), { EX: 15 * 60 });
+            const verificationUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/verify-email.html?token=${token}`;
+            await sendVerificationEmail(email, {username, verificationUrl});
+        } catch {
+            // A delayed failure must not release a later request's cooldown.
+            await redisClient.eval(`
+                redis.call('DEL', KEYS[1])
+                if redis.call('GET', KEYS[2]) == ARGV[1] then
+                    redis.call('DEL', KEYS[2])
+                end
+                return 1`, {keys: [key, lock], arguments: [hashToken(token)]});
+            return res.status(503).json({success: false, message: "Verification email unavailable. Please retry."});
+        }
 
         return res.status(200).json({
             success: true,

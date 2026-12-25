@@ -499,6 +499,9 @@ function openModal(overlayId, triggerEl, onClose) {
   document.addEventListener('keydown', onKeyDown);
 
   function close() {
+    if (overlay._close !== close) return;
+    overlay._close = null;
+    if (overlay.contains(document.activeElement)) document.activeElement.blur();
     overlay.classList.remove('is-open');
     overlay.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
@@ -518,7 +521,9 @@ function closeModal(overlayId) {
 function getFocusableElements(container) {
   return Array.from(container.querySelectorAll(
     'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
-  ));
+  )).filter(el => !el.matches(':disabled, [type="hidden"], [tabindex="-1"]')
+      && !el.closest('[hidden], [inert], [aria-hidden="true"]')
+      && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
 }
 
 function trapFocus(e, container) {
@@ -628,6 +633,21 @@ function initMultiSelect({
     });
   }
 
+  const manage=document.createElement('button');
+  manage.type='button';
+  manage.className='btn btn-ghost manage-selection';
+  manage.textContent='Manage '+({identity:'identities',entry:'reflections',habit:'habits'}[itemNoun]);
+  manage.onclick=()=>{
+    if(containerEl.classList.contains('selection-mode')) cancelBtn.click();
+    else {containerEl.classList.add('selection-mode');updateBar();}
+  };
+  if(itemNoun==='identity'){
+    const settings=document.createElement('details');
+    settings.innerHTML='<summary>Identity settings</summary>';
+    settings.append(manage);
+    containerEl.after(settings);
+    settings.className='identity-management';
+  }else containerEl.before(manage);
   const plural = {identity: 'identities', entry: 'entries', habit: 'habits'}[itemNoun];
   function updateBar() {
     const checkboxes = Array.from(containerEl.querySelectorAll(checkboxSelector + ':checked'));
@@ -940,6 +960,12 @@ function renderBuddySectionCompleteLive(identityId, activePairing, messages, his
     </div>`;
 
   // Wire button handlers
+  const preview=document.createElement('p');
+  preview.className='t-note';
+  preview.id='shared-preview';
+  preview.textContent=sharedHabitPreview();
+  container.prepend(preview);
+  if(activePairing) mountCheckIn(container,identityId,activePairing,true);
   const removeBtn = document.getElementById('remove-buddy-btn');
   if (removeBtn) {
     removeBtn.addEventListener('click', () => {
@@ -1004,5 +1030,57 @@ function renderBuddySectionCompleteLive(identityId, activePairing, messages, his
         alert(err.message || 'Failed to generate invite link.');
       }
     });
+  }
+}
+
+function sharedHabitPreview(){
+  const names=STATE_HABITS.filter(h=>!h.isArchived&&!h.privateHabit).map(h=>h.name);
+  return 'A buddy sees your username, identity, and progress for these habits and future shared habits. Your notes and cues stay private. Currently shared · '+(names.join(', ')||'None');
+}
+
+function mountCheckIn(box,id,pair,owner){
+  const area=document.createElement('div');
+  area.className='stack t-panel';
+  box.prepend(area);
+  const status=document.createElement('p');
+  status.role='status';
+  area.append(status);
+  const base='/buddy/'+id;
+  function action(label,path,method,body,after){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='btn btn-secondary';
+    button.textContent=label;
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        await apiRequest(base+'/'+path,{method,body:JSON.stringify(body?.())});
+        if(after) after(button);
+        else location.reload();
+      }catch(err){status.textContent=err.message;button.disabled=false;}
+    };
+    area.append(button);
+  }
+  if(pair.requestedAt){
+    status.id='request-prompt';
+    status.textContent=owner?'Encouragement requested':'Your partner would like encouragement.';
+  }else if(owner) action('Ask for encouragement','request','PUT',null,b=>{b.textContent='Request sent to buddy dashboard';});
+  if(pair.commitment){
+    const text=document.createElement('p');
+    text.textContent=(pair.accepted?'Weekly check-in':'Proposed check-in')+' · '+pair.checkDay+' · '+pair.commitment;
+    area.append(text);
+    if(!owner&&!pair.accepted)action('Accept check-in','accept','POST',()=>({commitment:pair.commitment,checkDay:pair.checkDay}));
+    action('Remove check-in','plan','DELETE');
+  }
+  if(owner){
+    const details=document.createElement('details');
+    details.innerHTML='<summary>Plan a weekly check-in</summary><p>Your buddy will see this proposal in Tally. No emails are sent.</p><label>Shared commitment<input class="field-input" maxlength="120" placeholder="Read together over lunch"></label><label>Check-in day<select class="field-input"></select></label>';
+    const input=details.querySelector('input'), day=details.querySelector('select');
+    for(const d of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])day.add(new Option(d,d));
+    input.value=pair.commitment||'';
+    day.value=pair.checkDay||'Sun';
+    area.append(details);
+    action('Propose to buddy','plan','PUT',()=>({commitment:input.value,checkDay:day.value}));
+    details.append(area.lastChild);
   }
 }

@@ -12,8 +12,15 @@ export const updateHabit = async (req, res) => {
     // Extract allowed fields
     const { name } = req.body;
     const updateFields = {};
+    for (const field of ['cue','privateHabit']) {
+        if (req.body[field] !== undefined) updateFields[field] = req.body[field];
+    }
     if (name !== undefined) updateFields.name = name;
 
+    if (updateFields.cue !== undefined) {
+        const current = await Habit.findOne({_id:id,userId}).select('cue').lean();
+        if (current && (current.cue || '') !== updateFields.cue) updateFields.cueChangedAt = new Date();
+    }
     // Check if payload is completely empty
     if (Object.keys(updateFields).length === 0) {
         return res.status(400).json({
@@ -23,46 +30,11 @@ export const updateHabit = async (req, res) => {
     }
 
     try {
-        // If updating the name, check for uniqueness under the same identity
-        if (updateFields.name) {
-            const existingHabitToUpdate = await Habit.findOne({ _id: id, userId });
-            if (!existingHabitToUpdate) {
-                return res.status(404).json({
-                    success: false,
-                    message: "habit not found"
-                });
-            }
-
-            // Check if the new name matches the current name to prevent an extra write operation
-            if (existingHabitToUpdate.name === updateFields.name.trim()) {
-                return res.status(400).json({
-                    success: false,
-                    message: "New name must be different from the currently saved name"
-                });
-            }
-
-            const duplicateHabit = await Habit.findOne({
-                identityId: existingHabitToUpdate.identityId,
-                name: updateFields.name.trim(),
-                _id: { $ne: id }
-            });
-
-            if (duplicateHabit) {
-                return res.status(409).json({
-                    success: false,
-                    message: "A habit with this name already exists under the same identity"
-                });
-            }
-
-            // apply trimming if a name was provided
-            updateFields.name = updateFields.name.trim();
-        }
-
-        //dynamically building an updateFields object and use $set ,To perform a strict partial update, ensuring we only overwrite the specific fields the user wants to change without nullifying the rest of the document.
+        // The unique identity/name index also covers concurrent renames.
         const updatedHabit = await Habit.findOneAndUpdate(
             { _id: id, userId },
             { $set: updateFields },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         // If habit is not found (though already checked if name was provided)
@@ -80,6 +52,12 @@ export const updateHabit = async (req, res) => {
             habit: updatedHabit
         });
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "A habit with this name already exists under the same identity"
+            });
+        }
         if (error.name === "ValidationError") {
             return res.status(400).json({
                 success: false,

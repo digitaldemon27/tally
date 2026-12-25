@@ -1,5 +1,5 @@
+import { withOwnedIdentity } from "../../services/identityWrites.js";
 import BuddyPairing from "../../schema/buddyPairingSchema.js";
-import Identity from "../../schema/identitySchema.js";
 import { generateToken, hashToken } from "../../services/tokenService.js";
 
 // POST /api/buddy/:identityId/generate-link
@@ -8,25 +8,15 @@ export const generateLinkController = async (req, res) => {
     const ownerUserId = req.user.id || req.user.userId;
 
     try {
-        // confirm this identity actually belongs to the requesting user before generating any link
-        const identity = await Identity.findOne({ _id: identityId, userId: ownerUserId });
-        if (!identity) {
-            return res.status(404).json({
-                success: false,
-                message: "Identity not found"
-            });
-        }
-
-        // reuse the same token generator already used for email verification tokens
         const newToken = generateToken();
-
-        // single upsert: if a pending pairing exists for this owner+identity, just rotate the token
-        // if nothing exists yet, create a fresh pending pairing document
-        const pairing = await BuddyPairing.findOneAndUpdate(
-            { ownerUserId, identityId, status: "pending" },
-            { $set: { token: hashToken(newToken), expiresAt: new Date(Date.now() + 86400000) }, $setOnInsert: { ownerUserId, identityId, status: "pending" } },
-            { upsert: true, new: true }
+        const pairing = await withOwnedIdentity(identityId, ownerUserId, session =>
+            BuddyPairing.findOneAndUpdate(
+                {ownerUserId, identityId, status: "pending"},
+                {$set: {token: hashToken(newToken), expiresAt: new Date(Date.now() + 86400000)}},
+                {session, upsert: true, returnDocument: "after"}
+            )
         );
+        if (!pairing) return res.status(404).json({success: false, message: "Identity not found"});
 
         const baseUrl = process.env.FRONTEND_URL || "http://localhost:5173";
         const claimLink = `${baseUrl}/buddy-claim.html?token=${newToken}`;

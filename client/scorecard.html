@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scorecard — Tally</title>
-  <meta name="description" content="Your daily Tally Scorecard — log the behaviours that shape who you're becoming." />
+  <title>Reflection — Tally</title>
+  <meta name="description" content="Your daily Tally Reflection — log the behaviours that shape who you're becoming." />
   <link rel="stylesheet" href="css/reset.css" />
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/typography.css" />
@@ -18,7 +18,7 @@
   <header>
     <nav class="site-nav" role="navigation" aria-label="Main navigation">
       <div class="nav-inner container">
-        <a href="/" class="nav-logo" aria-label="Tally home">
+        <a href="today.html" class="nav-logo" aria-label="Tally home">
           <span class="tally-mark" aria-hidden="true">
             <svg width="22" height="20" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <line x1="2"  y1="2" x2="2"  y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
@@ -31,8 +31,9 @@
           Tally
         </a>
         <ul class="nav-links" role="list">
-          <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
-          <li><span class="nav-link" aria-current="page">Scorecard</span></li>
+          <li><a href="today.html" class="nav-link">Today</a></li>
+          <li><a href="dashboard.html" class="nav-link">Identities</a></li>
+          <li><span class="nav-link" aria-current="page">Reflection</span></li>
           <li><button class="btn btn-ghost" id="nav-logout-btn" type="button">Sign out</button></li>
         </ul>
       </div>
@@ -40,12 +41,23 @@
   </header>
 
   <main id="main-content">
+    <dialog id="convert" class="t-panel" aria-labelledby="convert-title">
+      <form class="stack">
+        <h2 id="convert-title">Turn a reflection into a habit</h2>
+        <p>Your reflection stays private. Only the habit you save will appear in your routine.</p>
+        <label>Habit<input class="field-input" id="conversion-name" maxlength="50" minlength="2" required></label>
+        <label>After… (optional)<input class="field-input" id="conversion-cue" maxlength="100"></label>
+        <label>Identity<select id="conversion-parent" class="field-input"></select></label>
+        <p role="alert"></p>
+        <div class="t-actions"><button type="button" class="btn btn-ghost">Cancel</button><button type="submit" class="btn btn-primary">Save private habit</button></div>
+      </form>
+    </dialog>
     <div class="scorecard-layout container">
 
       <!-- =============================================
            SIDEBAR — Calendar
            ============================================= -->
-      <aside class="scorecard-sidebar" aria-label="Past scorecards">
+      <aside class="scorecard-sidebar" aria-label="Past reflections">
 
         <div class="sidebar-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:var(--space-4);">
           <h2 class="sidebar-title" style="margin:0;">History</h2>
@@ -91,11 +103,11 @@
         <!-- Page-level server error banner (for 500s etc.) -->
         <div class="field-server-error" id="main-error" role="alert" aria-live="polite"></div>
 
-        <!-- Section header: heading + Add Entry button -->
+        <!-- Section header: heading + Add reflection button -->
         <div class="scorecard-main-header">
           <div>
-            <p class="eyebrow">Daily log</p>
-            <h1 class="section-title" id="main-heading">Today's Scorecard</h1>
+            <p class="eyebrow">Private journal</p>
+            <h1 class="section-title" id="main-heading">Today's Reflection</h1>
             <p class="section-subtitle" id="main-subheading"></p>
           </div>
           <button
@@ -104,17 +116,17 @@
             type="button"
             aria-haspopup="dialog"
           >
-            + Add Entry
+            + Add reflection
           </button>
         </div>
 
         <!-- Entry list — built by renderTodayEntries() / renderHistoricalEntries() -->
-        <ul class="entry-list" id="entry-list" role="list" aria-label="Scorecard entries"></ul>
+        <ul class="entry-list" id="entry-list" role="list" aria-label="Reflection entries"></ul>
 
         <!-- Empty state — shown when entries array is empty -->
         <div class="scorecard-empty" id="entry-empty-state" style="display:none;" aria-live="polite">
           <div class="form-success__icon" aria-hidden="true">📋</div>
-          <p class="empty-state__text">No entries yet for this date — click "+ Add Entry" at the top to start your scorecard.</p>
+          <p class="empty-state__text">No entries yet for this date — click "+ Add reflection" at the top to reflect.</p>
         </div>
 
       </section>
@@ -141,15 +153,21 @@
         </svg>
       </button>
 
-      <h2 class="form-title" id="entry-modal-title" style="margin-bottom:var(--space-2);">Add Entry</h2>
-      <p class="form-subtitle">Note a behaviour you observed in yourself today.</p>
+      <h2 class="form-title" id="entry-modal-title" style="margin-bottom:var(--space-2);">Add reflection</h2>
+      <p class="form-subtitle">Choose a mood or answer any prompt. Only you can see these notes.</p>
 
       <form id="entry-form" novalidate autocomplete="off">
 
-        <!-- Note field -->
+        <div class="stack">
+          <label>How did today feel?<select id="mood" class="field-input">
+            <option value="">Skip</option><option>Hard</option><option>Low</option><option>Okay</option><option>Good</option><option>Great</option>
+          </select></label>
+          <label>What helped?<input class="field-input" id="helped" maxlength="200" placeholder="Reading after breakfast"></label>
+          <label>What got in the way?<input class="field-input" id="blocked" maxlength="200" placeholder="A late meeting"></label>
+        </div>
         <div class="field-group">
           <label class="field-label" for="input-entry-note">
-            Note <span class="field-required" aria-hidden="true">*</span>
+            Anything to remember?
           </label>
           <div class="field-input-wrap">
             <textarea
@@ -158,7 +176,7 @@
               name="entry-note"
               placeholder="e.g. Went for a run even though I didn't feel like it."
               rows="3"
-              aria-required="true"
+
               aria-describedby="error-entry-note"
               maxlength="500"
             ></textarea>
@@ -172,20 +190,20 @@
         <!-- Label picker: +, −, = pill buttons (recognition over recall) -->
         <div class="field-group">
           <p class="field-label" id="label-picker-legend">
-            Label <span class="field-required" aria-hidden="true">*</span>
+            How would you describe it?
           </p>
           <div class="label-picker" role="group" aria-labelledby="label-picker-legend">
             <label class="label-pill label-pill--positive">
               <input type="radio" name="entry-label" value="positive" checked />
-              <span aria-label="Positive">+</span>
+              <span >Positive</span>
             </label>
             <label class="label-pill label-pill--negative">
               <input type="radio" name="entry-label" value="negative" />
-              <span aria-label="Negative">−</span>
+              <span >Negative</span>
             </label>
             <label class="label-pill label-pill--neutral">
               <input type="radio" name="entry-label" value="neutral" />
-              <span aria-label="Neutral">=</span>
+              <span >Neutral</span>
             </label>
           </div>
         </div>
@@ -195,7 +213,7 @@
 
         <div class="form-submit-row">
           <button type="submit" class="btn btn-primary btn-lg btn-submit" id="entry-submit-btn" disabled>
-            Add Entry
+            Add reflection
           </button>
           <div class="submit-tooltip" role="tooltip">Enter a note to continue</div>
         </div>
@@ -231,20 +249,19 @@
       <div class="footer-inner">
         <div>
           <p class="footer-logo">Tally</p>
-          <p class="footer-tagline">An identity-based habit tracker.<br>Votes only ever accumulate.</p>
+          <p class="footer-tagline">An identity-based habit tracker.<br>A missed day keeps your progress intact.</p>
         </div>
         <div>
           <p class="footer-col-title">Product</p>
           <ul class="footer-links" role="list">
-            <li><a href="dashboard.html" class="footer-link">Dashboard</a></li>
-            <li><a href="scorecard.html" class="footer-link">Scorecard</a></li>
+            <li><a href="dashboard.html" class="footer-link">Identities</a></li>
+            <li><a href="scorecard.html" class="footer-link">Reflection</a></li>
           </ul>
         </div>
         <div>
           <p class="footer-col-title">Approach</p>
           <ul class="footer-links" role="list">
-            <li><a href="#" class="footer-link">Our philosophy</a></li>
-            <li><a href="#" class="footer-link">Privacy</a></li>
+            <li><a href="index.html#how-it-works" class="footer-link">Our philosophy</a></li>
           </ul>
         </div>
       </div>

@@ -28,7 +28,7 @@ async function open(t, page, route = () => undefined, query = '') {
       let data = await route(path,opts,url);
       if(data instanceof Response) return data;
       data ??= ({
-        '/auth/refresh':{accessToken:'session'},'/identity':{data:[identity]},
+        '/auth/refresh':{accessToken:'session'},'/votes/days':require('./fixtures.cjs').fixtures(false)['/votes/days'],'/identity':{data:[identity]},
         ['/identity/'+id]:{data:identity},['/identity/'+id+'/habits']:{data:[habit],stats:{[habitId]:summary}},
         '/buddy':{pairings:[]}, ['/buddy/'+id]:{habits:[]},
         ['/buddy/history/'+id]:{history:[]},['/buddy/messages/'+id]:{messages:[]},
@@ -50,7 +50,7 @@ async function open(t, page, route = () => undefined, query = '') {
   },async submit(sel){get(sel).dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();}};
 }
 
-for(const name of ['index','login','forgot-password','verify-email','set-password','dashboard','identity','scorecard','buddy-claim','buddy-view']) {
+for(const name of ['index','today','login','forgot-password','verify-email','set-password','dashboard','identity','scorecard','buddy-claim','buddy-view']) {
   test(name+' initializes without duplicate requests', async t=>{
     const p=await open(t,name,undefined,'id='+id+'&identityId='+id+'&token='+'a'.repeat(64));
     assert.equal(new Set(p.calls).size,p.calls.length,p.calls.join(','));
@@ -184,6 +184,9 @@ test('signup and password setup submit once per action',async t=>{
   p.type('#input-email','reader@example.org');
   await p.submit('#signup-form');
   assert.equal(p.calls.filter(x=>x==='/auth/register').length,1);
+  assert.equal(p.w.localStorage.getItem('tally_pending_user'),null);
+  assert.equal(p.get('#resend-verification-btn').disabled,true);
+  assert.equal(JSON.parse(p.w.sessionStorage.getItem('tally_pending_user')).username,'reader1');
   const s=await open(t,'set-password',undefined,'token='+'a'.repeat(64));
   s.type('#input-password','testPassword1');
   s.type('#input-password-confirm','testPassword1');
@@ -289,4 +292,104 @@ test('forgotten password validates the address before requesting mail',async t=>
   p.type('#input-forgot-email','reader@example.org');
   await p.submit('#forgot-password-form');
   assert.deepEqual(p.calls,['/auth/forgot-password']);
+});
+
+test('expired verification gives a working route back to signup', async t => {
+  const p = await open(t,'verify-email');
+  assert.equal(p.get('#verify-state-error').style.display,'block');
+  assert.equal(p.get('#verify-state-error a').getAttribute('href'),'index.html#sign-up');
+});
+
+test('all local navigation, page anchors, scripts and styles resolve', () => {
+  const pages = new Map(require('node:fs').readdirSync(join(__dirname,'../client'))
+    .filter(file => file.endsWith('.html')).map(file => [file, new JSDOM(source(file)).window.document]));
+  const missing = [];
+  for (const [file, doc] of pages) {
+    for (const element of doc.querySelectorAll('a[href],script[src],link[rel="stylesheet"]')) {
+      const ref = element.getAttribute('href') ?? element.getAttribute('src');
+      const url = new URL(ref,'http://localhost/'+file);
+      if (url.hostname !== 'localhost') continue;
+      const target = url.pathname.slice(1) || 'index.html';
+      if (!require('node:fs').existsSync(join(__dirname,'../client',target)) ||
+          ref === '#' || (url.hash && !pages.get(target)?.getElementById(url.hash.slice(1)))) {
+        missing.push(file+' -> '+ref);
+      }
+    }
+  }
+  assert.deepEqual(missing,[]);
+});
+
+test('reopening recent AI advice preserves it without another generation request',async t=>{
+  const p=await open(t,'identity',path=>path.startsWith('/ai-suggestions/')?{suggestions:[{
+    createdAt:new Date().toISOString(),identityDeepening:{title:'Read',message:'Read a page'}
+  }]}:undefined,'id='+id);
+  await p.click('#close-ai-insights-btn');
+  await p.click('#ai-insights-btn');
+  assert.equal(p.calls.filter(path=>path.endsWith('/generate')).length,0);
+  assert.match(p.get('#ai-insights-content').textContent,/Read a page/);
+  assert.equal(p.get('#ai-insights-container').style.display,'block');
+});
+
+test('generation errors leave earlier advice visible',async t=>{
+  const p=await open(t,'identity',path=>path.endsWith('/generate')
+    ? Response.json({message:'Try later'},{status:503})
+    : path.startsWith('/ai-suggestions/')?{suggestions:[{identityDeepening:{message:'Previous advice'}}]}:undefined,'id='+id);
+  await p.click('#ai-insights-btn');
+  assert.match(p.get('#ai-insights-content').textContent,/Previous advice/);
+  assert.match(p.get('#ai-insights-content').textContent,/Try later/);
+});
+
+test('calendar stops at the signup month and the current month',async t=>{
+  const today = new Date();
+  const created = new Date(today.getFullYear(),today.getMonth()-1,15,12);
+  const p=await open(t,'scorecard',path=>path==='/scorecard/today' ?
+    {entries:[],accountCreatedAt:created.toISOString()}:undefined);
+  assert.ok(p.get('#cal-next-month').disabled);
+  assert.equal(p.get('#cal-prev-month').disabled,false);
+  await p.click('#cal-prev-month');
+  assert.ok(p.get('#cal-prev-month').disabled);
+  assert.ok(p.get('.cal-day-btn[data-date$="-14"]').disabled);
+  assert.equal(p.get('.cal-day-btn[data-date$="-15"]').disabled,false);
+  await p.click('#cal-next-month');
+  assert.ok(p.get('#cal-next-month').disabled);
+});
+
+test('Today allows corrections for seven past days and shows archived effort only in review',async t=>{
+  const days=require('./fixtures.cjs').fixtures(false)['/votes/days'];
+  days.data.push({...days.data[0],_id:'3'.repeat(24),isArchived:true,votes:[days.dates[0]]});
+  const p=await open(t,'today',path=>path==='/votes/days'?days:undefined);
+  assert.equal(p.d.querySelectorAll('.day-row').length,1);
+  assert.equal(p.get('#vote-date').options.length,8);
+  assert.match(p.get('#week').textContent,/2 votes across 2 days/);
+  p.get('#vote-date').selectedIndex=1;
+  p.get('#vote-date').dispatchEvent(new p.w.Event('change'));
+  await p.click('.day-row button');
+  assert.match(p.get('#week').textContent,/1 vote across 1 day/);
+  await p.click('.day-row button');
+  assert.match(p.get('#week').textContent,/2 votes across 2 days/);
+});
+
+test('Failed vote never increments the Today total',async t=>{
+  const p=await open(t,'today',path=>path==='/votes'?Response.json({message:'Try later'},{status:503}):undefined);
+  await p.click('.day-row button');
+  assert.match(p.get('#day-error').textContent,/Try later/);
+  assert.match(p.get('#day-state').textContent,/0 of 1/);
+  assert.equal(p.get('.day-row button').disabled,false);
+});
+
+test('Buddy plan with an active partner can be requested without exposing a private habit',async t=>{
+  const p=await open(t,'identity',path=>{
+    if(path==='/buddy/history/'+id)return {history:[{status:'active',buddyUsername:'Friend'}]};
+    if(path==='/identity/'+id+'/habits')return {data:[{...habit,privateHabit:true}],stats:{}};
+  },'id='+id);
+  assert.ok(!p.get('#shared-preview').textContent.includes('Read daily'));
+  await p.click('#buddy-section .stack button');
+  assert.ok(p.calls.includes('/buddy/'+id+'/request'));
+});
+
+test('Quick encouragement stays a draft until the user submits',async t=>{
+  const p=await open(t,'buddy-view',undefined,'identityId='+id);
+  await p.click('.nudge-send-box .t-actions button');
+  assert.equal(p.get('#input-nudge-text').value,'Proud of you!');
+  assert.ok(!p.calls.includes('/buddy/message/'+id));
 });

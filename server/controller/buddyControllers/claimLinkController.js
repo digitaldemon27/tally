@@ -25,7 +25,7 @@ export const claimLinkController = async (req, res) => {
         const pairing = await BuddyPairing.findOneAndUpdate(
             { token: hashToken(token), status: "pending", expiresAt: { $gt: new Date() } },
             { buddyUserId, status: "active" },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!pairing) {

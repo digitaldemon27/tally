@@ -13,7 +13,7 @@ export const getAllIdentities = async (req, res) => {
         //finding all the indentities belongs to a user
         const allIdentities = await page(Identity.find({userId}), req, res);
         if (req.query.stats === 'true') {
-            const habits = await Habit.find({userId, identityId: {$in: allIdentities.map(i => i._id)}, isArchived: false}).select('identityId createdAt totalVotes').lean();
+            const habits = await Habit.find({userId, identityId: {$in: allIdentities.map(i => i._id)}}).select('identityId createdAt totalVotes isArchived').lean();
             const stats = await summaries(habits, userId, req.get('X-Timezone'));
             const groups = new Map();
             for (const item of allIdentities) {
@@ -23,8 +23,9 @@ export const getAllIdentities = async (req, res) => {
             for (const habit of habits) {
                 const group = groups.get(String(habit.identityId));
                 if (!group) continue;
-                group.habits++;
                 group.votes += stats[habit._id].totalVotes;
+                if (habit.isArchived) continue;
+                group.habits++;
                 group.consistency += stats[habit._id].rollingConsistency;
             }
             for (const group of groups.values()) {

@@ -12,7 +12,7 @@ export const editVote = async (req, res) => {
         const updatedVote = await HabitLog.findOneAndUpdate(
             { _id: voteId, userId },
             { note },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!updatedVote) {

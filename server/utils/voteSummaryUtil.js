@@ -4,9 +4,13 @@ import HabitLog from '../schema/habitLogSchema.js';
 import Habit from '../schema/habitSchema.js';
 import User from '../schema/userSchema.js';
 
-export function summarize(habit, counts, today) {
-    const created = DateTime.fromJSDate(habit.createdAt, {zone: today.zoneName}).startOf('day');
-    const days = Math.max(1, Math.round(today.diff(created, 'days').days) + 1);
+export function summarize(habit, counts, today, windowStart = today.minus({days: 29}).toJSDate()) {
+    // Both consistency windows are full after 30 local calendar days.
+    let days = 30;
+    if (habit.createdAt > windowStart) {
+        const created = DateTime.fromJSDate(habit.createdAt, {zone: today.zoneName}).startOf('day');
+        days = Math.max(1, Math.round(today.diff(created, 'days').days) + 1);
+    }
     const {weeklyCount = 0, monthlyCount = 0, totalVotes = 0, votedToday = false, yesterday = false} = counts || {};
     const percent = (votes, window) => Math.min(100, Math.round(100 * votes / Math.min(window, days)));
     return {weeklyCount, monthlyCount, totalVotes, votedToday,
@@ -33,7 +37,7 @@ export async function summaries(habits, userId, zone) {
     ]);
     const byHabit = new Map(rows.map(row => [String(row._id), row]));
     return Object.fromEntries(habits.map(h => [h._id, summarize(h, {...byHabit.get(String(h._id)),
-        totalVotes: h.totalVotes ?? byHabit.get(String(h._id))?.totalVotes ?? 0}, today)]));
+        totalVotes: h.totalVotes ?? byHabit.get(String(h._id))?.totalVotes ?? 0}, today, recent.date.$gte)]));
 }
 
 export async function getVoteSummaryForHabit(habitId, userId, zone) {

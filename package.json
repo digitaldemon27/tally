@@ -4,8 +4,16 @@
   "description": "Identity & vote-based habit tracker landing page",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "preview": "vite preview client",
-    "test": "npm --prefix tests test && npm --prefix server test"
+    "preview": "node scripts/preview.mjs",
+    "test": "npm --prefix tests test && npm --prefix server test",
+    "test:integration": "node --experimental-test-module-mocks --test server/tests/integration.js",
+    "build": "node scripts/build.mjs",
+    "test:browser": "node --test tests/browser.cjs",
+    "test:sessions": "TALLY_BROWSER_TEST=1 npm run test:integration",
+    "test:load": "TALLY_LOAD=1 npm run test:integration",
+    "test:safari": "node tests/safari.cjs",
+    "test:deploy": "node scripts/smoke.mjs",
+    "test:release": "npm run build && node scripts/rehearse.mjs"
   },
   "keywords": [],
   "author": "",

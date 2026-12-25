@@ -54,6 +54,7 @@ async function initIdentityPage() {
 
   document.title = `${STATE_IDENTITY_DETAIL.name} — Tally`;
   renderIdentityHeaderLive();
+  if(location.hash==='#settings') document.getElementById('settings').open=true;
 
   const editBtn = document.getElementById('edit-identity-btn');
   const deleteBtn = document.getElementById('delete-identity-btn');
@@ -230,7 +231,43 @@ function renderIdentityHeaderLive() {
   if (consisEl) consisEl.textContent = active.some(h => STATE_VOTE_SUMMARIES[getItemId(h)]?.stale) ? '—' : avgConsistency + '%';
 }
 
+let journeyVersion=0;
+async function refreshJourney(){
+  const version=++journeyVersion;
+  const summary=document.getElementById('journey-summary');
+  const share=document.getElementById('share-milestone');
+  const list=document.getElementById('milestones');
+  try{
+    const data=await apiRequest('/identity/'+getItemId(STATE_IDENTITY_DETAIL)+'/journey');
+    if(version!==journeyVersion || !data.milestones) return;
+    summary.textContent=data.total+' lifetime '+(data.total===1?'vote':'votes')+' · Milestones';
+    list.replaceChildren();
+    for(const item of data.milestones){
+      const li=document.createElement('li');
+      li.textContent=(item.votes===1?'First vote':item.votes+' votes')+' · '+new Date(item.date).toLocaleDateString();
+      list.append(li);
+    }
+    if(!data.total) list.textContent='Your first vote starts your timeline.';
+    share.hidden=!data.total;
+    const download=document.getElementById('download-milestone');
+    download.hidden=!data.total;
+    download.onclick=()=>downloadMilestone(STATE_IDENTITY_DETAIL.name,data.total);
+    share.textContent='Copy milestone';
+    share.onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(STATE_IDENTITY_DETAIL.name+' · '+data.total+' lifetime votes on Tally');
+        share.textContent='Copied';
+      }catch{share.textContent='Clipboard unavailable';}
+    };
+  }catch{
+    if(version===journeyVersion){summary.textContent='Milestones unavailable';list.replaceChildren();share.hidden=true;document.getElementById('download-milestone').hidden=true;}
+  }
+}
+
 function renderHabits() {
+  refreshJourney();
+  const preview=document.getElementById('shared-preview');
+  if(preview) preview.textContent=sharedHabitPreview();
   renderIdentityHeaderLive();
   const habitList = document.getElementById('habit-list');
   const emptyState = document.getElementById('habit-empty-state');
@@ -262,10 +299,6 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
   const totalVotes = summary.totalVotes || 0;
   const consistency = summary.rollingConsistency || 0;
   const weeklyConsistency = summary.weeklyConsistency || 0;
-  const missedYesterday = summary.missedYesterday || false;
-  const nmtHtml = missedYesterday && !habit.isArchived
-    ? '<span class="nmt-indicator nmt-indicator--missed-one">Missed yesterday? Cast a vote today to keep going.</span>' : '';
-
   const row = document.createElement('div');
   row.className = 'habit-row' + (habit.isArchived ? ' habit-row--archived' : '');
   row.setAttribute('role', 'listitem');
@@ -281,7 +314,8 @@ function buildHabitRowLive(habit, identityId, onUpdate) {
 
     <div class="habit-row__content">
       <p class="habit-row__name">${escapeHtml(habit.name)}</p>
-      ${nmtHtml}
+      ${habit.cue?'<small>After '+escapeHtml(habit.cue)+'</small>':''}
+      ${habit.privateHabit?'<small> · Hidden from buddies</small>':''}
     </div>
 
     <div class="habit-stats" aria-label="Stats for ${escapeHtml(habit.name)}">
@@ -473,6 +507,8 @@ function openHabitModalForLive(mode, habit, identityId, triggerEl, onSuccess) {
   if (!nameInput || !submitBtn || !editIdInput) return;
 
   // Reset form and validation errors
+  freshForm.querySelector('#habit-cue').value=habit?.cue||'';
+  freshForm.querySelector('#habit-private').checked=!!habit?.privateHabit;
   nameInput.value = '';
   clearFieldState(nameInput, 'error-habit-name', 'error-habit-name-text', 'icon-habit-name');
 
@@ -584,7 +620,7 @@ function openHabitModalForLive(mode, habit, identityId, triggerEl, onSuccess) {
       if (editId) {
         const updated = await apiRequest(`/api/habits/${editId}`, {
           method: 'PATCH',
-          body: JSON.stringify({ name })
+          body: JSON.stringify({name,cue:freshForm.querySelector("#habit-cue").value.trim(),privateHabit:freshForm.querySelector("#habit-private").checked})
         });
         const updatedObj = updated.habit || updated.data || updated;
         const idx = STATE_HABITS.findIndex(h => getItemId(h) === editId);
@@ -592,7 +628,7 @@ function openHabitModalForLive(mode, habit, identityId, triggerEl, onSuccess) {
       } else {
         const created = await apiRequest(`/api/identity/${identityId}/habits`, {
           method: 'POST',
-          body: JSON.stringify({ name })
+          body: JSON.stringify({name,cue:freshForm.querySelector("#habit-cue").value.trim(),privateHabit:freshForm.querySelector("#habit-private").checked})
         });
         const newHabitObj = created.data || created;
         STATE_HABITS.push(newHabitObj);
@@ -683,7 +719,8 @@ function openIdentityEditFromDetailLive(identity, triggerEl) {
   nameInput.value = identity.name;
   descInput.value = identity.description || '';
   if (charCount) charCount.textContent = `${descInput.value.length} / 120`;
-  const colorRadio = overlay.querySelector(`input[name="iei-color"][value="${identity.color || 'moss'}"]`);
+  const colors = [...overlay.querySelectorAll('input[name="iei-color"]')];
+  const colorRadio = colors.find(input => input.value === identity.color) || colors[0];
   if (colorRadio) colorRadio.checked = true;
 
   // Clear previous validation state
@@ -802,25 +839,27 @@ async function generateAIInsights(identityId, aiBtn) {
   const content = document.getElementById('ai-insights-content');
   if (!container || !content) return;
 
-  aiBtn.disabled = true;
-  aiBtn.textContent = '✨ Generating Insights…';
+  const saved = content.querySelector('.insight-message');
   container.style.display = 'block';
-  content.innerHTML = `
-    <div style="display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4) 0;">
-      <div class="spinner" aria-label="Generating AI insights…"></div>
-      <span style="font-size:0.9375rem; color:var(--text-muted);">Analyzing habit patterns and rolling consistency…</span>
-    </div>`;
+  if (saved && Number(content.dataset.nextGeneration) > Date.now()) {
+    content.querySelector('[role="status"]').textContent =
+      'Showing your latest insights. You can generate more at ' +
+      new Date(Number(content.dataset.nextGeneration)).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + '.';
+    return;
+  }
 
+  aiBtn.disabled = true;
+  aiBtn.textContent = 'Generating insights…';
+  content.querySelector('[role="status"]')?.remove();
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Analyzing habit patterns and consistency…';
+  content.prepend(status);
   try {
     const res = await apiRequest(`/ai-suggestions/${identityId}/generate`, { method: 'POST' });
-    const suggestion = res?.suggestion || res?.data || res;
-
-    renderAISuggestionContent(suggestion, content);
+    renderAISuggestionContent(res?.suggestion || res?.data || res, content);
   } catch (err) {
-    content.innerHTML = `
-      <div style="padding:var(--space-3); color:var(--danger, #c53030); font-size:0.875rem;">
-        ${escapeHtml(err.message || 'Failed to generate AI insights.')}
-      </div>`;
+    status.textContent = err.message || 'Could not generate insights. Please try again.';
   } finally {
     aiBtn.disabled = false;
     aiBtn.textContent = '✨ Get AI Insights';
@@ -848,6 +887,16 @@ function renderAISuggestionContent(suggestion, contentEl) {
   if (!suggestion) return;
 
   contentEl.replaceChildren();
+  const created = Date.parse(suggestion.createdAt);
+  if (Number.isFinite(created)) {
+    contentEl.dataset.nextGeneration = String(created + 3600000);
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Generated ' + new Date(created).toLocaleString();
+    contentEl.append(status);
+  } else {
+    delete contentEl.dataset.nextGeneration;
+  }
   function add(title, message) {
     if (!title && !message) return;
     const card = document.createElement('section');
@@ -863,16 +912,35 @@ function renderAISuggestionContent(suggestion, contentEl) {
       card.append(body);
     }
     contentEl.append(card);
+    return card;
   }
   const insight = suggestion.identityDeepening;
   if (typeof insight === 'string') add('', insight);
   else if (insight) {
     add(insight.title, insight.message);
-    add(insight.suggestedHabit?.name, insight.suggestedHabit?.rationale);
+    const card=add(insight.suggestedHabit?.name, insight.suggestedHabit?.rationale);
+    if(card && insight.suggestedHabit?.name) offer(card,'Review new habit',null,insight.suggestedHabit.name);
   }
   for (const item of suggestion.habitSuggestions || []) {
-    add([item.habitName, item.title].filter(Boolean).join(' · '),
+    const card=add([item.habitName, item.title].filter(Boolean).join(' · '),
         item.message || [item.observation, item.recommendation].filter(Boolean).join(' '));
+    if(card && item.habitId) offer(card,'Try a routine cue',item.habitId,item.cue);
+  }
+  function offer(card,label,id,value){
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=label;
+    button.className='btn btn-secondary';
+    button.onclick=()=>{
+      const habit=STATE_HABITS.find(h=>getItemId(h)===id && !h.isArchived);
+      if(id && !habit){button.textContent='Habit unavailable';return;}
+      openHabitModalForLive(habit?'edit':'create',habit,getItemId(STATE_IDENTITY_DETAIL),button,renderHabits);
+      const input=document.getElementById(habit?'habit-cue':'input-habit-name');
+      if(value) input.value=value.slice(0,input.maxLength);
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.focus();
+    };
+    card.append(button);
   }
 }
 
@@ -960,21 +1028,8 @@ function renderHistoryPanel(container, d) {
   // Update header pill
   const pill = document.getElementById('history-trend-pill');
   if (pill) {
-    pill.textContent = d.trend || '';
-    pill.className = `trend-pill trend-pill--${(d.trend || 'stable').toLowerCase()}`;
-  }
-
-  // ── NMT alert ───────────────────────────────────────────────
-  if (d.nearNeverMissTwice) {
-    const nmt = document.createElement('div');
-    nmt.className = 'history-nmt-alert';
-    nmt.innerHTML = `
-      <span class="history-nmt-alert__icon" aria-hidden="true">⚡</span>
-      <p class="history-nmt-alert__text">
-        You missed yesterday. Cast today's vote to keep the momentum going.
-        Never miss twice — that's the only rule.
-      </p>`;
-    container.appendChild(nmt);
+    pill.textContent = 'Recent activity';
+    pill.className = 'trend-pill';
   }
 
   // ── Summary cards ────────────────────────────────────────────
@@ -983,10 +1038,6 @@ function renderHistoryPanel(container, d) {
 
   const todayLabel = d.completedToday ? '✓ Voted' : 'Not yet';
   const todayColor = d.completedToday ? 'var(--moss)' : 'var(--slate)';
-
-  const deltaSign  = d.currentConsistency >= d.previousConsistency ? '+' : '';
-  const delta      = d.currentConsistency - d.previousConsistency;
-  const deltaText  = d.previousConsistency > 0 ? `${deltaSign}${delta}% vs prev. month` : d.trendDescription;
 
   const cards = [
     {
@@ -1000,19 +1051,19 @@ function renderHistoryPanel(container, d) {
       modifier: 'votes',
       value: d.totalVotes,
       label: 'Total Votes',
-      sub: `${d.monthlyVotes} this month`
+      sub: `${d.monthlyVotes} in 30 days`
     },
     {
       modifier: 'consist',
       value: `${d.currentConsistency}%`,
       label: '30-Day',
-      sub: deltaText
+      sub: 'Rolling consistency'
     },
     {
       modifier: 'window',
-      value: d.currentActiveWindow > 0 ? `${d.currentActiveWindow}d` : '—',
-      label: 'Current Run',
-      sub: `Best: ${d.longestActiveWindow}d`
+      value: d.calendar.filter(c=>c.status==='completed').length,
+      label: 'Active days',
+      sub: 'Last 28 days'
     }
   ];
 
@@ -1079,9 +1130,8 @@ function renderHistoryPanel(container, d) {
     const fillClass = ws.rate >= 70 ? 'vg-pattern-bar-fill--high'
                     : ws.rate >= 40 ? 'vg-pattern-bar-fill--mid'
                     : 'vg-pattern-bar-fill--low';
-    const isWeakest  = ws.day === d.weakestDay;
     const isStrongest = ws.day === d.strongestDay;
-    const badge = isWeakest ? ' 🔻' : isStrongest ? ' ⭐' : '';
+    const badge = isStrongest ? ' ⭐' : '';
     const row = document.createElement('div');
     row.className = 'vg-pattern-row';
     row.innerHTML = `
@@ -1129,7 +1179,7 @@ function buildCalendarCells(calendar, firstDayOfWeek) {
     const delay = Math.min(i * 4, 400);
     let styleStr = `animation-delay:${delay}ms`;
 
-    const statusLabel = cell.status === 'completed' ? 'Voted' : cell.status === 'missed' ? 'Missed' : cell.status === 'today' ? 'Today' : cell.status === 'future' ? 'Future' : '';
+    const statusLabel = cell.status === 'completed' ? 'Voted' : cell.status === 'missed' ? 'No vote' : cell.status === 'today' ? 'Today' : cell.status === 'future' ? 'Future' : '';
 
     // First cell: offset to correct weekday column in the 7-col grid
     if (isFirst && firstDayOfWeek > 0) {
@@ -1157,13 +1207,7 @@ function buildCalendarCells(calendar, firstDayOfWeek) {
 function buildInsightText(d) {
   const parts = [];
   if (d.weakestDay && d.strongestDay && d.weakestDay !== d.strongestDay) {
-    parts.push(`<strong>${d.strongestDay}s</strong> are your strongest day. <strong>${d.weakestDay}s</strong> are your most common miss — try lowering the bar on ${d.weakestDay}s.`);
-  }
-  if (d.currentActiveWindow >= 3) {
-    parts.push(`You are on a <strong>${d.currentActiveWindow}-day run</strong> right now. Keep going.`);
-  }
-  if (d.longestActiveWindow > d.currentActiveWindow && d.longestActiveWindow >= 3) {
-    parts.push(`Your best run was <strong>${d.longestActiveWindow} consecutive days</strong>.`);
+    parts.push(`<strong>${d.strongestDay}s</strong> are your strongest day. <strong>${d.weakestDay}s</strong> could be a good time to try a smaller step. What would feel manageable on ${d.weakestDay}s.`);
   }
   if (!d.completedToday) {
     parts.push(`Cast today's vote to keep building your identity as someone who does this.`);
@@ -1194,4 +1238,31 @@ function initVoteGraphTooltip(grid) {
   });
 
   grid.addEventListener('mouseleave', () => tip.classList.remove('is-visible'));
+}
+
+// Generated on-device. Only the identity name and count go on the card.
+function downloadMilestone(name,total){
+  const canvas=document.createElement('canvas');
+  canvas.width=1080;
+  canvas.height=720;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#1E3D2B';
+  ctx.fillRect(0,0,1080,720);
+  ctx.textAlign='center';
+  ctx.fillStyle='#F5F0E8';
+  ctx.font='bold 42px Georgia';
+  ctx.fillText('Tally',540,105);
+  ctx.font='180px Georgia';
+  ctx.fillText(total.toLocaleString(),540,330,920);
+  ctx.font='36px sans-serif';
+  ctx.fillText(total===1?'lifetime vote':'lifetime votes',540,400);
+  ctx.fillStyle='#C8DDD0';
+  ctx.font='60px Georgia';
+  ctx.fillText(name,540,540,940);
+  ctx.font='30px sans-serif';
+  ctx.fillText('Every time I show up counts.',540,630);
+  const link=document.createElement('a');
+  link.download='tally-milestone.png';
+  link.href=canvas.toDataURL('image/png');
+  link.click();
 }

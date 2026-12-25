@@ -10,11 +10,14 @@ import { deleteBulkIdentities } from "../controller/IdentityControllers/deleteId
 import { updateIdentity } from "../controller/IdentityControllers/updateIdentityController.js";
 import habitRoutes from "./habitRoutes.js";
 
+import {start,starterSchema,journey} from '../controller/IdentityControllers/start.js';
 const router = express.Router();
+router.post('/start', authenticateJWT, validate(starterSchema), start);
+router.get('/:id/journey', authenticateJWT, validateObjectId, journey);
 
 router.post("/", authenticateJWT, validate(identityNameSchema), createIdentityContoller);
 router.get("/", authenticateJWT, getAllIdentities);
-router.get("/:id", authenticateJWT, getIdentity);
+router.get("/:id", authenticateJWT, validateObjectId, getIdentity);
 router.patch("/:id", authenticateJWT, validateObjectId, validate(identityNameSchema.partial()), updateIdentity);
 router.delete("/", authenticateJWT, deleteBulkIdentities);
 

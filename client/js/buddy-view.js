@@ -41,6 +41,23 @@ async function initBuddyViewPage() {
 
     renderPartnerHeaderLive(res);
     renderPartnerHabitsLive(res.habits);
+    const box=document.querySelector('.nudge-send-box');
+    mountCheckIn(box,identityId,res,false);
+    const choices=document.createElement('div');
+    choices.className='t-actions';
+    for(const message of ['Proud of you!','Want to try together?','Cheering you on!']){
+      const reaction=document.createElement('button');
+      reaction.type='button';
+      reaction.className='btn btn-secondary';
+      reaction.textContent=message;
+      reaction.onclick=()=>{
+        const input=document.getElementById('input-nudge-text');
+        input.value=message;
+        input.focus();
+      };
+      choices.append(reaction);
+    }
+    document.getElementById('nudge-form').before(choices);
     wireNudgeFormLive(identityId);
     wireLeavePairingBtnLive(identityId);
   } catch (err) {
@@ -83,7 +100,7 @@ function renderPartnerHabitsLive(habits) {
   listEl.innerHTML = '';
 
   if (habits.length === 0) {
-    listEl.innerHTML = `<p class="text-slate" style="padding: var(--space-4);">Your partner has not added any habits to this identity yet.</p>`;
+    listEl.innerHTML = `<p class="text-slate" style="padding: var(--space-4);">No habits are currently shared.</p>`;
     return;
   }
 
@@ -92,11 +109,6 @@ function renderPartnerHabitsLive(habits) {
     row.className = 'habit-row';
     row.setAttribute('role', 'listitem');
 
-    let nmtHtml = '';
-    if (habit.missedYesterday) {
-      nmtHtml = `<span class="nmt-indicator nmt-indicator--missed-one">Missed yesterday — vote pending today</span>`;
-    }
-
     row.innerHTML = `
       <div class="habit-row__content">
         <p class="habit-row__name">${escapeHtml(habit.habitName || habit.name)}</p>
@@ -104,7 +116,7 @@ function renderPartnerHabitsLive(habits) {
           <span class="freq-badge">${escapeHtml(habit.frequency || 'Daily')}</span>
 
         </div>
-        ${nmtHtml}
+        <small>${habit.weeklyCount||0} votes in the last seven days</small>
       </div>
 
       <div class="habit-stats" aria-label="Stats for ${escapeHtml(habit.habitName || habit.name)}">
@@ -147,6 +159,7 @@ function wireNudgeFormLive(identityId) {
         body: JSON.stringify({ message: text })
       });
 
+      document.getElementById('request-prompt')?.remove();
       input.value = '';
       if (success) {
         success.style.display = 'block';

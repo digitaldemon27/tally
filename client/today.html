@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Today — Tally</title>
+  <meta name="description" content="Your Tally dashboard — all your identities and the votes you've cast for them." />
+
+  <!-- Stylesheets — loaded in dependency order -->
+  <link rel="stylesheet" href="css/reset.css" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typography.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/animations.css" />
+</head>
+<body>
+
+  <!-- =============================================
+       NAV
+       ============================================= -->
+  <header>
+    <nav class="site-nav" role="navigation" aria-label="Main navigation">
+      <div class="nav-inner container">
+
+        <a href="today.html" class="nav-logo" aria-label="Tally home">
+          <span class="tally-mark" aria-hidden="true">
+            <svg width="22" height="20" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <line x1="2"  y1="2" x2="2"  y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="7"  y1="2" x2="7"  y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="12" y1="2" x2="12" y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="17" y1="2" x2="17" y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="0"  y1="17" x2="19" y2="3"  stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </span>
+          Tally
+        </a>
+
+        <ul class="nav-links" role="list">
+          <li><a href="today.html" aria-current="page" class="nav-link">Today</a></li>
+          <li><a href="dashboard.html" class="nav-link">Identities</a></li>
+          <li><a href="scorecard.html" class="nav-link">Reflection</a></li>
+          <li>
+            <button class="btn btn-ghost" id="nav-logout-btn" type="button">Sign out</button>
+          </li>
+          <li>
+            <button class="btn btn-ghost" id="nav-logout-all-btn" type="button" style="font-size:0.8125rem; color:var(--text-muted);">Log out all devices</button>
+          </li>
+        </ul>
+
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="today-shell">
+    <div class="today-top">
+      <div><p class="eyebrow" id="day-label">Daily check-in</p><h1 class="section-title" id="day-title">Today</h1></div>
+      <label id="date-picker" hidden>Record for
+        <select id="vote-date" class="field-input"></select>
+      </label>
+    </div>
+    <p id="day-error" role="alert"></p>
+    <div id="day-state" role="status">Gathering your habits…</div>
+    <div id="day-list"></div>
+    <details id="starter" class="t-panel" hidden>
+      <summary>Start a habit</summary>
+      <form id="start-form" class="stack">
+        <h2>What would you like to do?</h2>
+        <div class="t-actions" id="templates">
+          <button type="button" class="btn btn-secondary" data-role="Reader" data-habit="Read one page" data-cue="breakfast">Reader</button>
+          <button type="button" class="btn btn-secondary" data-role="Athlete" data-habit="Walk for ten minutes" data-cue="lunch">Athlete</button>
+          <button type="button" class="btn btn-secondary" data-role="Developer" data-habit="Solve a coding problem" data-cue="opening my laptop">Developer</button>
+          <button type="button" class="btn btn-ghost" data-role="" data-habit="" data-cue="">Custom</button>
+        </div>
+        <label>Habit<input class="field-input" id="first-habit" required minlength="2" maxlength="50" placeholder="Read one page"></label>
+        <label>After… (optional)<input class="field-input" id="first-cue" maxlength="100" placeholder="my morning coffee"></label>
+        <label id="choose-parent">Add to<select class="field-input" id="parent"></select></label>
+        <label id="new-parent">Who are you becoming? (optional)<input class="field-input" id="first-role" maxlength="50" placeholder="My routines"></label>
+        <label><input type="checkbox" id="first-private"> Keep this habit hidden from buddies</label>
+        <p id="start-error" role="alert"></p>
+        <button class="btn btn-primary" type="submit">Save habit</button>
+      </form>
+    </details>
+    <section id="review" class="t-panel" hidden aria-labelledby="review-heading">
+      <p class="eyebrow">Weekly review</p>
+      <h2 id="review-heading">Your last seven days</h2>
+      <div id="week"></div>
+      <a class="btn btn-secondary" href="scorecard.html">Reflect on your week</a>
+    </section>
+    <a class="btn btn-ghost" href="dashboard.html#sharing">Buddy sharing</a>
+  </main>
+  <script src="js/main.js" defer></script>
+  <script src="js/api-client.js" defer></script>
+  <script src="js/today.js" defer></script>
+</body></html>

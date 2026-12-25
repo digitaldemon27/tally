@@ -12,7 +12,8 @@ export const getUserMidnightUTC = (timezone) => {
 // takes a date string like "2026-07-15" and a timezone string,
 // and gives back midnight of THAT date in the user's timezone, as a UTC Date
 export const getDateInUserTimezoneUTC = (dateString, timezone) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return null;
     const dt = DateTime.fromISO(dateString, { zone: timezone }).startOf("day");
-    if (!dt.isValid) return null; // bad date string OR bad timezone
+    if (!dt.isValid || dt.toISODate() !== dateString) return null;
     return dt.toUTC().toJSDate();
 };

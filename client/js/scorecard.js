@@ -53,7 +53,6 @@ let userAccountCreatedAt = null;
 
 /**
  * Loads today's entries on page open.
- * TODO: replace with real call — route: GET /api/scorecard/today
  */
 let dateRequest = 0;
 function fetchTodayEntries() { return fetchEntriesForDate('today'); }
@@ -87,7 +86,6 @@ async function fetchEntriesForDate(date) {
 
 /**
  * Submits a new entry and splices it into local state without a full re-fetch.
- * TODO: replace with real call — route: POST /api/scorecard
  * Body shape expected by backend Zod validator: { note: string, label: "positive"|"negative"|"neutral" }
  * @param {string} note
  * @param {string} label
@@ -95,7 +93,7 @@ async function fetchEntriesForDate(date) {
 async function createEntry(note, label) {
   const data = await apiRequest('/scorecard', {
     method: 'POST',
-    body: JSON.stringify({ note, label }),
+    body: JSON.stringify({note,label,...reflectionFields()}),
   });
   // Backend returns: { success: true, entry: { _id, note, label, date, ... } }
   // Append directly — the server's returned entry is the real source of truth,
@@ -106,7 +104,6 @@ async function createEntry(note, label) {
 
 /**
  * Patches an existing entry and syncs local state from the response.
- * TODO: replace with real call — route: PATCH /api/scorecard/:entryId
  * @param {string} entryId — MongoDB _id string
  * @param {string} note
  * @param {string} label
@@ -114,7 +111,7 @@ async function createEntry(note, label) {
 async function editEntry(entryId, note, label) {
   const data = await apiRequest(`/scorecard/${entryId}`, {
     method: 'PATCH',
-    body: JSON.stringify({ note, label }),
+    body: JSON.stringify({note,label,...reflectionFields()}),
   });
   // Backend returns: { success: true, entry: { _id, note, label, ... } }
   const idx = todayEntries.findIndex(e => e._id === entryId);
@@ -124,7 +121,6 @@ async function editEntry(entryId, note, label) {
 
 /**
  * Deletes an entry and removes it from local state.
- * TODO: replace with real call — route: DELETE /api/scorecard/:entryId
  * @param {string} entryId — MongoDB _id string
  */
 async function deleteEntry(entryId) {
@@ -148,7 +144,7 @@ function renderTodayEntries() {
   const subhead  = document.getElementById('main-subheading');
   const addBtn   = document.getElementById('open-entry-modal-btn');
 
-  if (heading)  heading.textContent  = "Today's Scorecard";
+  if (heading)  heading.textContent  = "Today's reflection";
   if (subhead)  subhead.textContent  = formatDateLong(new Date());
   if (addBtn)   addBtn.style.display = '';
 
@@ -157,7 +153,7 @@ function renderTodayEntries() {
 
   if (todayEntries.length === 0) {
     const text = empty?.querySelector('.empty-state__text');
-    if (text) text.textContent = 'No entries yet today. Choose Add Entry to start your scorecard.';
+    if (text) text.textContent = 'What helped you today? Capture a small detail for next time.';
     if (empty) empty.style.display = 'block';
     return;
   }
@@ -235,7 +231,13 @@ function buildEntryRow(entry, editable) {
           aria-label="${escSC(entry.label)}">
       ${labelMeta.symbol}
     </span>
-    <span class="entry-note">${escSC(entry.note)}</span>
+    <div class="reflection-copy">
+      ${entry.mood?'<strong>'+escSC(entry.mood)+'</strong>':''}
+      ${entry.helped?'<p>Helped · '+escSC(entry.helped)+'</p>':''}
+      ${entry.blocked?'<p>Got in the way · '+escSC(entry.blocked)+'</p>':''}
+      <span class="entry-note">${escSC(entry.note)}</span>
+      <button type="button" class="make-habit">Turn into a habit</button>
+    </div>
     ${editable ? `
     <div class="overflow-menu" role="none" data-entry-id="${escSC(entry._id)}">
       <button class="overflow-menu__trigger"
@@ -258,6 +260,7 @@ function buildEntryRow(entry, editable) {
     </div>` : ''}
   `;
 
+  li.querySelector('.make-habit').onclick=e=>{e.stopPropagation();convertReflection(entry);};
   // Wire overflow menu
   if (editable) {
     const menu = li.querySelector('.overflow-menu');
@@ -391,6 +394,13 @@ function renderCalendar() {
 
   const today = new Date();
   const todayStr = toISODateString(today);
+  const monthIndex = date => date.getFullYear() * 12 + date.getMonth();
+  const displayed = calendarYear * 12 + calendarMonth;
+  const previous = document.getElementById('cal-prev-month');
+  const next = document.getElementById('cal-next-month');
+  if (previous) previous.disabled = !userAccountCreatedAt ||
+    displayed <= monthIndex(new Date(userAccountCreatedAt));
+  if (next) next.disabled = displayed >= monthIndex(today);
   const activeVal = currentViewDate === 'today' ? todayStr : currentViewDate;
 
   for (let day = 1; day <= lastDay; day++) {
@@ -507,13 +517,14 @@ function openEntryModal(mode, entry = null) {
   const noteInput = document.getElementById('input-entry-note');
   const serverErr = document.getElementById('entry-server-error');
 
+  for(const key of ['mood','helped','blocked']) document.getElementById(key).value=entry?.[key]||'';
   // Reset state
   document.getElementById('error-entry-note').style.display = 'none';
   clearEntryServerError();
   if (serverErr) serverErr.classList.remove('visible');
 
   if (mode === 'edit' && entry) {
-    if (titleEl)   titleEl.textContent   = 'Edit Entry';
+    if (titleEl)   titleEl.textContent   = 'Edit reflection';
     if (submitBtn) submitBtn.textContent = 'Save Changes';
     if (noteInput) noteInput.value       = entry.note;
 
@@ -523,12 +534,12 @@ function openEntryModal(mode, entry = null) {
 
     if (submitBtn) submitBtn.disabled = false;
   } else {
-    if (titleEl)   titleEl.textContent   = 'Add Entry';
-    if (submitBtn) submitBtn.textContent = 'Add Entry';
+    if (titleEl)   titleEl.textContent   = 'Add reflection';
+    if (submitBtn) submitBtn.textContent = 'Add reflection';
     if (noteInput) noteInput.value       = '';
 
-    // Default label to 'positive'
-    const radio = document.querySelector('input[name="entry-label"][value="positive"]');
+    // Start without a value judgment.
+    const radio = document.querySelector('input[name="entry-label"][value="neutral"]');
     if (radio) radio.checked = true;
 
     if (submitBtn) submitBtn.disabled = false;
@@ -563,7 +574,7 @@ function wireEntryModal() {
       const note  = noteInput.value.trim();
       const label = document.querySelector('input[name="entry-label"]:checked')?.value;
 
-      if (!note)  return showEntryFieldError('Note cannot be empty.');
+      if (!note && !Object.values(reflectionFields()).some(Boolean)) return showEntryFieldError('Choose a mood or answer one prompt.');
       if (!label) return showEntryFieldError('Please select a label.');
 
       submitBtn.disabled   = true;
@@ -578,7 +589,7 @@ function wireEntryModal() {
         closeModal('entry-modal-overlay');
       } catch (err) {
         submitBtn.disabled   = false;
-        submitBtn.textContent = _entryModalMode === 'edit' ? 'Save Changes' : 'Add Entry';
+        submitBtn.textContent = _entryModalMode === 'edit' ? 'Save Changes' : 'Add reflection';
         showEntryServerError(err.message);
       }
     });
@@ -804,3 +815,40 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Load today's entries — the initial happy path
   fetchTodayEntries();
 });
+
+function reflectionFields(){
+  return Object.fromEntries(['mood','helped','blocked'].map(key=>[key,document.getElementById(key).value.trim()]));
+}
+
+async function convertReflection(entry){
+  const dialog=document.getElementById('convert');
+  const form=dialog.querySelector('form');
+  const error=dialog.querySelector('[role=alert]');
+  const name=document.getElementById('conversion-name');
+  const parent=document.getElementById('conversion-parent');
+  const save=form.querySelector('[type=submit]');
+  form.reset();
+  name.value=(entry.note||entry.helped||'').slice(0,50);
+  save.disabled=true;
+  error.textContent='';
+  form.querySelector('[type=button]').onclick=()=>dialog.close();
+  dialog.showModal();
+  try{
+    const {data}=await apiRequest('/identity');
+    parent.replaceChildren(...data.map(i=>new Option(i.name,i._id)));
+    if(!data.length) parent.add(new Option('My routines (new)',''));
+    save.disabled=false;
+  }catch(err){error.textContent=err.message;return;}
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(save.disabled) return;
+    save.disabled=true;
+    const habit={name:name.value.trim(),cue:document.getElementById('conversion-cue').value.trim(),privateHabit:true};
+    try{
+      await apiRequest(parent.value?'/identity/'+parent.value+'/habits':'/identity/start',{
+        method:'POST',body:JSON.stringify(parent.value?habit:{name:'My routines',habit})});
+      dialog.close();
+      location.href='today.html';
+    }catch(err){error.textContent=err.message;save.disabled=false;}
+  };
+}

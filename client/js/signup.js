@@ -62,12 +62,25 @@ function initSignupForm() {
   const resendSuccess = document.getElementById('resend-success-msg');
   const resendError = document.getElementById('resend-server-error');
 
+  // Keep pending contact details in this tab only. Storage may be unavailable.
+  let pending;
+  try {
+    localStorage.removeItem('tally_pending_user');
+    localStorage.removeItem('resendAvailableAt');
+  } catch { /* private browsing */ }
+  try {
+    pending = JSON.parse(sessionStorage.getItem('tally_pending_user'));
+  } catch { /* start with a fresh form */ }
+
   let countdownInterval = null;
 
   function startCooldown(durationMs) {
     if (!resendBtn) return;
     const availableAt = Date.now() + durationMs;
-    localStorage.setItem('resendAvailableAt', availableAt);
+    pending.availableAt = availableAt;
+    try {
+      sessionStorage.setItem('tally_pending_user', JSON.stringify(pending));
+    } catch { /* the in-memory form still supports resend */ }
     runTimer(availableAt);
   }
 
@@ -77,36 +90,24 @@ function initSignupForm() {
 
     if (countdownInterval) clearInterval(countdownInterval);
 
+    resendBtn.textContent = 'Resend in ' + Math.ceil((availableAt - Date.now()) / 1000) + 's…';
     countdownInterval = setInterval(() => {
       const remainingSecs = Math.max(0, Math.ceil((availableAt - Date.now()) / 1000));
       if (remainingSecs <= 0) {
         clearInterval(countdownInterval);
         resendBtn.disabled = false;
         resendBtn.textContent = 'Resend verification email';
-        localStorage.removeItem('resendAvailableAt');
+
       } else {
         resendBtn.textContent = `Resend in ${remainingSecs}s…`;
       }
-    }, 200);
+    }, 1000);
   }
 
-  // Restore cooldown and state on load
-  const storedAvailableAt = localStorage.getItem('resendAvailableAt');
-  if (storedAvailableAt) {
-    const availableAt = parseInt(storedAvailableAt, 10);
-    if (availableAt > Date.now()) {
-      const pendingUser = localStorage.getItem('tally_pending_user');
-      if (pendingUser) {
-        if (formBody) formBody.style.display = 'none';
-        if (formSuccess) {
-          formSuccess.classList.add('visible');
-          formSuccess.style.display = 'block';
-        }
-      }
-      runTimer(availableAt);
-    } else {
-      localStorage.removeItem('resendAvailableAt');
-    }
+  if (pending?.availableAt > Date.now() && pending.username && pending.email) {
+    if (formBody) formBody.style.display = 'none';
+    formSuccess?.classList.add('visible');
+    runTimer(pending.availableAt);
   }
 
   if (resendBtn) {
@@ -117,8 +118,7 @@ function initSignupForm() {
         resendError.style.display = 'none';
       }
 
-      const pendingUserStr = localStorage.getItem('tally_pending_user');
-      if (!pendingUserStr) {
+      if (!pending?.username || !pending.email) {
         if (resendError) {
           resendError.textContent = 'No registration session found. Please sign up again.';
           resendError.style.display = 'block';
@@ -126,7 +126,7 @@ function initSignupForm() {
         return;
       }
 
-      const { username, email } = JSON.parse(pendingUserStr);
+      const { username, email } = pending;
 
       resendBtn.disabled = true;
       resendBtn.textContent = 'Sending…';
@@ -173,7 +173,7 @@ function initSignupForm() {
       });
 
       if (data && (data.success || data.message)) {
-        localStorage.setItem('tally_pending_user', JSON.stringify({ username, email }));
+        pending = { username, email };
         startCooldown(60 * 1000); // 60s cooldown
         if (formBody) formBody.style.display = 'none';
         if (formSuccess) {

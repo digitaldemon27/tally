@@ -159,6 +159,9 @@ async function initDashboardPage() {
       if (request !== buddyRequest) return;
       const pairings = Array.isArray(res?.pairings) ? res.pairings : (Array.isArray(res) ? res : []);
 
+      const requests=pairings.filter(p=>p.requestedAt).length;
+      document.getElementById('sharing-summary').textContent='Buddy sharing'+(requests?' · '+requests+' requests for encouragement':'');
+      if(location.hash==='#sharing') document.getElementById('sharing').open=true;
       buddiesSection.style.display = 'block';
       buddiesGrid.innerHTML = '';
 
@@ -183,7 +186,7 @@ async function initDashboardPage() {
 
         card.innerHTML = `
           <div class="identity-card__body js-card-nav" data-href="buddy-view.html?identityId=${encodeURIComponent(identityId)}">
-            <p class="eyebrow" style="margin-bottom:var(--space-1);">${escapeHtml(ownerName)}'s Identity</p>
+            <p class="eyebrow" style="margin-bottom:var(--space-1);">${escapeHtml(ownerName)} ${pairing.requestedAt?'· Would like encouragement':pairing.accepted?'· Check in '+escapeHtml(pairing.checkDay):''}</p>
             <p class="identity-card__name">
               <a class="identity-card__name-link"
                  href="buddy-view.html?identityId=${encodeURIComponent(identityId)}"
@@ -206,6 +209,9 @@ async function initDashboardPage() {
       });
     } catch (err) {
       if (request !== buddyRequest) return;
+      const requests=pairings.filter(p=>p.requestedAt).length;
+      document.getElementById('sharing-summary').textContent='Buddy sharing'+(requests?' · '+requests+' requests for encouragement':'');
+      if(location.hash==='#sharing') document.getElementById('sharing').open=true;
       buddiesSection.style.display = 'block';
       buddiesGrid.style.display = 'block';
       buddiesGrid.textContent = 'Unable to load buddy identities. Refresh to retry.';
@@ -226,7 +232,7 @@ function buildIdentityCardLive(identity, onUpdate) {
       <input type="checkbox" class="card-select-checkbox js-identity-select" data-id="${id}" aria-label="Select ${escapeHtml(identity.name)}" />
     </div>
 
-    <div class="identity-card__body js-card-nav" data-href="identity.html?id=${encodeURIComponent(id)}" style="padding-left: calc(var(--space-4) + 28px);">
+    <div class="identity-card__body js-card-nav" data-href="identity.html?id=${encodeURIComponent(id)}">
       <p class="identity-card__name">
         <a class="identity-card__name-link"
            href="identity.html?id=${encodeURIComponent(id)}"
@@ -238,11 +244,11 @@ function buildIdentityCardLive(identity, onUpdate) {
       <div class="identity-card__stats" id="stats-${id}">
         <div class="identity-card__stat">
           <span class="identity-card__stat-value">—</span>
-          <span class="identity-card__stat-label">votes cast</span>
+          <span class="identity-card__stat-label">lifetime votes</span>
         </div>
         <div class="identity-card__stat">
           <span class="identity-card__stat-value">—</span>
-          <span class="identity-card__stat-label">consistent</span>
+          <span class="identity-card__stat-label">30-day average</span>
         </div>
         <div class="identity-card__stat">
           <span class="identity-card__stat-value">—</span>
@@ -264,7 +270,7 @@ function buildIdentityCardLive(identity, onUpdate) {
       </button>
       <ul class="overflow-menu__dropdown" role="menu" aria-label="${escapeHtml(identity.name)} options">
         <li><button class="overflow-menu__item" role="menuitem" data-action="edit">Edit</button></li>
-        <li><button class="overflow-menu__item overflow-menu__item--danger" role="menuitem" data-action="delete">Delete</button></li>
+        <li><a class="overflow-menu__item" role="menuitem" href="identity.html?id=${id}#settings">Settings</a></li>
       </ul>
     </div>
   `;
@@ -299,19 +305,6 @@ function buildIdentityCardLive(identity, onUpdate) {
     openIdentityModalLive('edit', identity, trigger, onUpdate);
   });
 
-  article.querySelector('[data-action="delete"]').addEventListener('click', () => {
-    closeAllOverflowMenus();
-    const container = document.getElementById('identity-grid');
-    if (container) {
-      container.classList.add('selection-mode');
-      const cb = article.querySelector('.js-identity-select');
-      if (cb) {
-        cb.checked = true;
-        cb.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    }
-  });
-
   return article;
 }
 
@@ -324,11 +317,11 @@ function loadCardStats(identity, cardEl) {
     statsContainer.innerHTML = `
       <div class="identity-card__stat">
         <span class="identity-card__stat-value">${totalVotesSum}</span>
-        <span class="identity-card__stat-label">votes cast</span>
+        <span class="identity-card__stat-label">lifetime votes</span>
       </div>
       <div class="identity-card__stat">
         <span class="identity-card__stat-value">${avgConsistency}%</span>
-        <span class="identity-card__stat-label">consistent</span>
+        <span class="identity-card__stat-label">30-day average</span>
       </div>
       <div class="identity-card__stat">
         <span class="identity-card__stat-value">${habits}</span>
@@ -373,7 +366,8 @@ function openIdentityModalLive(mode, identity, triggerEl, onSuccess) {
     if (nameInput) nameInput.value = identity.name || '';
     if (descInput) descInput.value = identity.description || '';
     if (editIdInput) editIdInput.value = editId;
-    const colorRadio = overlay.querySelector(`input[name="identity-color"][value="${identity.color || 'moss'}"]`);
+    const colors = [...overlay.querySelectorAll('input[name="identity-color"]')];
+    const colorRadio = colors.find(input => input.value === identity.color) || colors[0];
     if (colorRadio) colorRadio.checked = true;
   } else {
     if (titleEl) titleEl.textContent = 'New Identity';

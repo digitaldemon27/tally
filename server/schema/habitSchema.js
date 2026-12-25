@@ -18,6 +18,9 @@ const habitSchema = new mongoose.Schema({
     required: [true, "Name is required"],
     trim: true
   },
+  cueChangedAt: Date,
+  cue: {type:String,trim:true,maxlength:100},
+  privateHabit: {type:Boolean,default:false},
   totalVotes: {type: Number, min: 0},
   createdAt: {
     type: Date,

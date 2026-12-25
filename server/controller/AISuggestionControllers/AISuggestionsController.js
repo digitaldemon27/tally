@@ -1,3 +1,5 @@
+import { withOwnedIdentity } from "../../services/identityWrites.js";
+import { randomUUID } from 'node:crypto';
 import Identity from "../../schema/identitySchema.js";
 import AISuggestion from "../../models/AISuggestion.js";
 import redisClient from "../../config/redisConfig.js";
@@ -17,6 +19,9 @@ export const generateSuggestions = async (req, res) => {
     const { identityId } = req.params;
     const userId = req.user.id || req.user.userId;
 
+    const key = cooldownKey(userId, identityId);
+    const lease = randomUUID();
+    let release = false;
     try {
         // Step 1: verify this identity actually belongs to the requesting user
         const identity = await Identity.findOne({ _id: identityId, userId });
@@ -46,8 +51,10 @@ export const generateSuggestions = async (req, res) => {
         }
 
         if (habits.length > 100) return res.status(422).json({message: 'AI supports up to 100 active habits.'});
-        const reserved = await redisClient.set(cooldownKey(userId, identityId), 'busy', {NX: true, EX: 60});
+        const reserved = await redisClient.set(key, lease, {NX: true, EX: 60});
         if (!reserved) return res.status(429).json({message: 'Please wait before generating again.'});
+
+        release = true;
 
         // Step 4: build Insight Payload — reuses the same aggregation logic used in the dashboard/summary endpoints
         // AI only ever receives pre-computed numbers, never raw HabitLog documents
@@ -60,7 +67,8 @@ export const generateSuggestions = async (req, res) => {
                     weeklyVotes: summary?.weeklyCount ?? 0,
                     monthlyVotes: summary?.monthlyCount ?? 0,
                     allTimeVotes: summary?.totalVotes ?? 0,
-                    rollingConsistency: summary ? summary.rollingConsistency / 100 : 0, // store as 0-1 fraction for the AI
+                    // A small sample is too little evidence for trend advice.
+                    ...(summary?.totalVotes >= 7 ? {rollingConsistencyPercent: summary.rollingConsistency} : {}),
                     missedYesterday: summary?.missedYesterday ?? false
                 };
         });
@@ -81,7 +89,7 @@ export const generateSuggestions = async (req, res) => {
         try {
             rawAIText = await callAI(insightPayload);
         } catch (aiError) {
-            console.error("AI call failed or timed out:", aiError.message);
+            console.error("AI request failed", aiError.status || aiError.name);
             return res.status(503).json({
                 success: false,
                 message: "AI service is temporarily unavailable. Please try again later."
@@ -95,7 +103,7 @@ export const generateSuggestions = async (req, res) => {
             const cleaned = rawAIText.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
             parsedAIResponse = JSON.parse(cleaned);
         } catch {
-            console.error("AI returned non-JSON response:", rawAIText);
+            console.error("AI returned non-JSON response");
             return res.status(502).json({
                 success: false,
                 message: "AI returned an unexpected response format. Please try again."
@@ -104,7 +112,7 @@ export const generateSuggestions = async (req, res) => {
 
         const validationResult = aiResponseSchema.safeParse(parsedAIResponse);
         if (!validationResult.success) {
-            console.error("AI response failed schema validation:", validationResult.error.issues, "Raw:", rawAIText);
+            console.error("AI response failed schema validation");
             return res.status(502).json({
                 success: false,
                 message: "AI returned an unexpected response format. Please try again."
@@ -119,16 +127,7 @@ export const generateSuggestions = async (req, res) => {
         const validHabitIds = new Set(Object.keys(habitNameMap));
 
         const enrichedHabitSuggestions = validatedAI.habitSuggestions
-            .filter((s) => {
-                const isValid = validHabitIds.has(s.habitId);
-                if (!isValid) {
-                    // log so prompt drift or AI hallucination is visible in server logs — not just a display issue
-                    console.warn(
-                        `AI returned unknown habitId "${s.habitId}" for identityId "${identityId}" / userId "${userId}" — dropping entry`
-                    );
-                }
-                return isValid;
-            })
+            .filter(s => validHabitIds.has(s.habitId))
             .map((s) => ({
                 ...s,
                 habitName: habitNameMap[s.habitId] // always resolves — only entries that passed the filter reach here
@@ -137,16 +136,24 @@ export const generateSuggestions = async (req, res) => {
 
 
         // Step 8: persist — AI output is generated content, not recomputable from HabitLogs, so we store it
-        const suggestion = await AISuggestion.create({
-            userId,
-            identityId,
-            identityDeepening: validatedAI.identityDeepening,
-            habitSuggestions: enrichedHabitSuggestions,
-
+        // Keep the provider call outside the transaction, including on retries.
+        const suggestion = await withOwnedIdentity(identityId, userId, async session => {
+            const [saved] = await AISuggestion.create([{
+                userId, identityId,
+                identityDeepening: validatedAI.identityDeepening,
+                habitSuggestions: enrichedHabitSuggestions
+            }], {session});
+            return saved;
         });
+        if (!suggestion) return res.status(404).json({success: false, message: 'Identity no longer exists'});
 
         // Step 9: set cooldown AFTER successful persistence — if creation fails, user can retry immediately
-        await redisClient.set(cooldownKey(userId, identityId), "true", { EX: COOLDOWN_TTL_SECONDS });
+        await redisClient.eval(`
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+                return redis.call('EXPIRE', KEYS[1], ARGV[2])
+            end
+            return 0`, {keys: [key], arguments: [lease, String(COOLDOWN_TTL_SECONDS)]});
+        release = false;
 
         // return without the insightPayloadSnapshot — that's internal/audit only
         const { insightPayloadSnapshot: _omit, ...responseSuggestion } = suggestion.toObject();
@@ -162,6 +169,16 @@ export const generateSuggestions = async (req, res) => {
             success: false,
             message: "internal server error"
         });
+    } finally {
+        if (release) {
+            // Only clear our reservation. A newer request might own the key.
+            await redisClient.eval(`
+                if redis.call('GET', KEYS[1]) == ARGV[1] then
+                    return redis.call('DEL', KEYS[1])
+                end
+                return 0`, {keys: [key], arguments: [lease]})
+                .catch(() => console.warn('AI reservation will expire automatically'));
+        }
     }
 };
 

@@ -35,7 +35,7 @@ async function initEmailVerification() {
       successState.focus();
 
       setTimeout(() => {
-        window.location.href = `set-password.html?token=${encodeURIComponent(token)}`;
+        window.location.replace(`set-password.html?token=${encodeURIComponent(token)}`);
       }, 1200);
     } else {
       throw new Error(data.message || 'This verification link is invalid or expired.');

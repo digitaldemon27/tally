@@ -24,6 +24,7 @@ const aiSuggestionSchema = new mongoose.Schema({
         {
             habitId: { type: mongoose.Schema.Types.ObjectId, ref: "Habit" },
             habitName: { type: String }, // snapshot so the text still makes sense if the habit is later renamed/archived
+            cue: String,
             category: { type: String, enum: ["consistency", "improvement"] },
             title: { type: String },
             message: { type: String }

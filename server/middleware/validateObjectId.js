@@ -1,11 +1,8 @@
-import { validateObjectId as helper } from "../utils/validation.js";
+import { validateObjectId as check } from '../utils/validation.js';
 
-// Validate that the identityId path parameter is a valid MongoDB ObjectId
 export const validateObjectId = (req, res, next) => {
-    const id = req.params.identityId || req.params.id;
-    const name = req.params.identityId ? "identity" : "habit";
-    if (id && !helper(id, res, name)) {
-        return;
+    for (const [key, name] of [['identityId', 'identity'], ['entryId', 'entry'], ['id', 'record']]) {
+        if (req.params[key] !== undefined && !check(req.params[key], res, name)) return;
     }
     next();
 };

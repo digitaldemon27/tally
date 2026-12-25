@@ -17,6 +17,10 @@ const buddyPairingSchema = new mongoose.Schema({
         ref: "User",
         default: null // null while pending, set when the buddy claims the link
     },
+    requestedAt: Date,
+    commitment: {type:String,maxlength:120},
+    checkDay: String,
+    accepted: Boolean,
     expiresAt: Date,
     token: {
         select: false,

@@ -23,7 +23,7 @@ export const viewPartnerDataController = async (req, res) => {
         const ownerUserId = pairing.ownerUserId.toString();
 
         // get the owner's habits for this identity (non-archived only)
-        const habits = await page(Habit.find({identityId, userId: ownerUserId, isArchived: false}), req, res);
+        const habits = await page(Habit.find({identityId, userId: ownerUserId, isArchived: false, privateHabit: {$ne:true}}), req, res);
 
         // for each habit, fetch the owner's vote summary using the shared util
         const stats = await summaries(habits, ownerUserId);
@@ -39,6 +39,7 @@ export const viewPartnerDataController = async (req, res) => {
         return res.status(200).json({
             success: true,
             identityId,
+            requestedAt: pairing.requestedAt, commitment:pairing.commitment,checkDay:pairing.checkDay,accepted:pairing.accepted,
             identityName: pairing.identityId.name,
             habits: habitsWithSummary
         });

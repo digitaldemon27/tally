@@ -31,7 +31,7 @@ export async function sendOnboardingEmail(to, { name, dashboardUrl }) {
  * @param {string} variables.name - User's name
  * @param {string} variables.resetUrl - Link to trigger password reset
  */
-export async function sendResetPasswordEmail(to, { name, resetUrl }) {
+export async function sendResetPasswordEmail(to, { name, resetUrl }, session) {
   const subject = 'Reset your Tally Password 🔒';
   const html = getResetPasswordTemplate({ name, resetUrl });
 
@@ -40,7 +40,7 @@ export async function sendResetPasswordEmail(to, { name, resetUrl }) {
     subject,
     html,
     text: `Hi ${name || 'there'},\n\nUse this link to reset your password: ${resetUrl}\n\nThis link will expire in 60 minutes.`,
-  });
+  }, session);
 }
 
 

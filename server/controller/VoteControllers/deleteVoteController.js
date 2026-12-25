@@ -35,12 +35,12 @@ export const deleteVote = async (req, res) => {
 export const deleteTodayVote = async (req, res) => {
     const { habitId } = req.query;
     const userId = req.user.id || req.user.userId;
-    const date = req.todayForUser;
+    const date = req.voteDate;
 
-    if (!habitId) {
+    if (typeof habitId !== "string" || !/^[a-f0-9]{24}$/i.test(habitId)) {
         return res.status(400).json({
             success: false,
-            message: "habitId query parameter is required"
+            message: "A valid habitId query parameter is required"
         });
     }
 
@@ -50,13 +50,13 @@ export const deleteTodayVote = async (req, res) => {
         if (!deletedVote) {
             return res.status(404).json({
                 success: false,
-                message: "No vote found for today to remove"
+                message: "No vote found for that date"
             });
         }
 
         return res.status(200).json({
             success: true,
-            message: "Today's vote removed successfully",
+            message: "Vote removed successfully",
             voteId: deletedVote._id
         });
     } catch (error) {

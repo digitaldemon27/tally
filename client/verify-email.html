@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <meta name="referrer" content="no-referrer" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Verify your email — Tally</title>
@@ -40,7 +41,7 @@
         <ul class="nav-links" role="list">
           <li><a href="/#how-it-works" class="nav-link">How it works</a></li>
           <li><a href="/#vs-others"    class="nav-link">Why Tally</a></li>
-          <li><a href="/#family"       class="nav-link">Family</a></li>
+          <li><a href="/#family"       class="nav-link">Buddies</a></li>
           <li><a href="/#sign-up"      class="nav-link btn btn-primary">Start voting</a></li>
         </ul>
 
@@ -68,7 +69,7 @@
           </div>
 
           <!-- Success state — hidden until verification passes -->
-          <div class="form-success" id="verify-state-success" aria-live="polite">
+          <div class="form-success" id="verify-state-success" tabindex="-1" aria-live="polite">
             <div class="form-success__icon" aria-hidden="true">✓</div>
             <h2 style="margin-bottom: var(--space-3);">Email verified</h2>
             <p class="text-slate" style="font-size: 0.9375rem; max-width: 36ch; margin-inline: auto;">
@@ -77,7 +78,7 @@
           </div>
 
           <!-- Error state — hidden until verification fails -->
-          <div id="verify-state-error" style="display: none; padding: var(--space-4) 0;">
+          <div id="verify-state-error" tabindex="-1" style="display: none; padding: var(--space-4) 0;">
             <div style="text-align: center; margin-bottom: var(--space-6);">
               <div class="form-success__icon" aria-hidden="true">⚠️</div>
               <h2 style="margin-bottom: var(--space-3);">Link invalid or expired</h2>
@@ -88,16 +89,9 @@
             </div>
             <div style="margin-top: var(--space-6); text-align: center;">
               <p class="text-slate" style="font-size: 0.9375rem; margin-bottom: var(--space-4);">
-                Request a new link and we'll send it to the email you signed up with.
+                Sign up again with the same email address to request a fresh link.
               </p>
-              <!-- TODO: wire this to a working resend endpoint once one exists -->
-              <button
-                class="btn btn-secondary"
-                id="resend-verification-btn"
-                type="button"
-              >
-                Resend verification email
-              </button>
+              <a class="btn btn-secondary" href="index.html#sign-up">Return to sign up</a>
             </div>
           </div>
 
@@ -117,7 +111,7 @@
 
         <div>
           <p class="footer-logo">Tally</p>
-          <p class="footer-tagline">An identity-based habit tracker.<br>Votes only ever accumulate.</p>
+          <p class="footer-tagline">An identity-based habit tracker.<br>A missed day keeps your progress intact.</p>
         </div>
 
         <div>
@@ -125,7 +119,7 @@
           <ul class="footer-links" role="list">
             <li><a href="/#how-it-works" class="footer-link">How it works</a></li>
             <li><a href="/#vs-others"    class="footer-link">Why Tally</a></li>
-            <li><a href="/#family"       class="footer-link">Family groups</a></li>
+            <li><a href="/#family"       class="footer-link">Buddies</a></li>
             <li><a href="/#sign-up"      class="footer-link">Sign up free</a></li>
           </ul>
         </div>
@@ -133,9 +127,7 @@
         <div>
           <p class="footer-col-title">Approach</p>
           <ul class="footer-links" role="list">
-            <li><a href="#" class="footer-link">Our philosophy</a></li>
-            <li><a href="#" class="footer-link">Privacy</a></li>
-            <li><a href="#" class="footer-link">Terms</a></li>
+            <li><a href="index.html#how-it-works" class="footer-link">Our philosophy</a></li>
           </ul>
         </div>
 

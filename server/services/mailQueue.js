@@ -4,8 +4,8 @@ import { clusterConnection } from '../config/dbConfig.js';
 import brevoClient from '../config/brevo.js';
 import { SENDER } from '../src/config/mail.config.js';
 export async function sendEmail({ to, subject, html, text }) {
-  if (!process.env.BREVO_API_KEY) {
-    const errorMsg = '❌ Cannot send email: Brevo client is not configured (missing BREVO_API_KEY).';
+  if (!process.env.BREVO_API_KEY || !SENDER.email) {
+    const errorMsg = '❌ Cannot send email: Brevo client is not configured (missing Brevo key or sender).';
     console.error(errorMsg);
     throw new Error(errorMsg);
   }
@@ -30,13 +30,15 @@ const schema = new mongoose.Schema({
 const Job = clusterConnection.model('MailJob', schema);
 const key = () => hkdfSync('sha256', process.env.JWT_REFRESH_SECRET, '', 'tally-mail-v1', 32);
 
-export async function queueEmail(mail) {
-  if (!process.env.BREVO_API_KEY) throw Error('Email is not configured');
+export async function queueEmail(mail, session) {
+  if (!process.env.BREVO_API_KEY || !SENDER.email) throw Error('Email is not configured');
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key(), iv);
   const data = Buffer.concat([cipher.update(JSON.stringify(mail)), cipher.final()]);
-  await Job.create({payload: Buffer.concat([iv, cipher.getAuthTag(), data]),
-    expires: new Date(Date.now() + 10 * 60000)});
+  const job = {payload: Buffer.concat([iv, cipher.getAuthTag(), data]),
+    expires: new Date(Date.now() + 10 * 60000)};
+  if (session) await Job.create([job], {session});
+  else await Job.create(job);
 }
 
 export async function deliverNext() {
@@ -44,7 +46,7 @@ export async function deliverNext() {
   const job = await Job.findOneAndUpdate({
     due: {$lte: new Date()}, expires: {$gt: new Date()}, attempts: {$lt: 5}
   }, {$set: {lease, due: new Date(Date.now() + 60000)}, $inc: {attempts: 1}},
-  {sort: {due: 1}, new: true});
+  {sort: {due: 1}, returnDocument: "after"});
   if (!job) return false;
   const filter = {_id: job._id, lease};
   try {

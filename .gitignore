@@ -23,3 +23,9 @@ temp_clone/
 # Production build output
 dist/
 build/
+
+.env.*
+!.env.example
+*.pem
+*.key
+.vercel/

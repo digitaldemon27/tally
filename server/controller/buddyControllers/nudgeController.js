@@ -9,24 +9,19 @@ export const sendNudgeController = async (req, res) => {
     const buddyUserId = req.user.id || req.user.userId;
 
     try {
-        // single query: verifies buddy has active access AND gives us the receiver's ID — no separate lookup
-        const pairing = await BuddyPairing.findOne({ identityId, buddyUserId, status: "active" });
-
-        // generic rejection — don't reveal whether the identity doesn't exist, isn't shared, or pairing is inactive
-        if (!pairing) {
-            return res.status(404).json({
-                success: false,
-                message: "Not found"
-            });
-        }
-
-        // create the nudge message — createdAt from timestamps acts as the message's delivery timestamp
-        const nudge = await NudgeMessage.create({
-            senderId: buddyUserId,
-            receiverId: pairing.ownerUserId,
-            identityId,
-            message
+        // Serialize a message with revocation and cascading deletion.
+        const nudge = await BuddyPairing.db.transaction(async session => {
+            const pairing = await BuddyPairing.findOneAndUpdate(
+                {identityId, buddyUserId, status: "active"},
+                {$inc: {__v: 1}, $unset:{requestedAt:1}}, {session, timestamps: false}
+            );
+            if (!pairing) return null;
+            const [saved] = await NudgeMessage.create([{
+                senderId: buddyUserId, receiverId: pairing.ownerUserId, identityId, message
+            }], {session});
+            return saved;
         });
+        if (!nudge) return res.status(404).json({success: false, message: "Not found"});
 
         return res.status(201).json({
             success: true,

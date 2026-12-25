@@ -55,7 +55,7 @@ export const setPassword = async (req, res) => {
         try {
             await sendOnboardingEmail(email, {
                 name: username,
-                dashboardUrl: (process.env.FRONTEND_URL || "http://localhost:5173") + "/dashboard.html",
+                dashboardUrl: (process.env.FRONTEND_URL || "http://localhost:5173") + "/today.html",
             });
         } catch (emailError) {
             //log clearly so the team can investigate/retry, but do not surface this to the user

@@ -85,7 +85,7 @@ export const buildHabitHistory = async (habitId, userId, timezone = null) => {
   // Use UTC dates as calendar labels only. Query boundaries remain local instants.
   const local = DateTime.now().setZone(timezone || 'UTC').startOf('day');
   if (!local.isValid) throw Error('Invalid timezone');
-  const label = date => new Date(date.toISODate() + 'T00:00:00Z');
+  const label = date => new Date(Date.UTC(date.year, date.month - 1, date.day));
   const today = label(local);
   const calendarStart = addDays(today, -(CALENDAR_DAYS - 1));
   const sixtyDaysAgo  = addDays(today, -59);
@@ -114,7 +114,7 @@ export const buildHabitHistory = async (habitId, userId, timezone = null) => {
   const completedSet = new Set();
   const noteMap      = {};
   for (const log of recentLogs) {
-    log.date = label(DateTime.fromJSDate(log.date, {zone: local.zoneName}));
+    log.date = local.zoneName === 'UTC' ? toUTCMidnight(log.date) : label(DateTime.fromJSDate(log.date, {zone: local.zoneName}));
     const ds = formatDate(log.date);
     completedSet.add(ds);
     if (log.note) noteMap[ds] = log.note;

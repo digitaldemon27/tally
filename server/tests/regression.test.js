@@ -22,6 +22,7 @@ mock.module('../config/dbConfig.js', {exports: {clusterConnection: db}});
 mock.module('../config/redisConfig.js', {exports: {default: redis}});
 process.env.JWT_ACCESS_SECRET = randomBytes(32).toString('hex');
 process.env.JWT_REFRESH_SECRET = randomBytes(32).toString('hex');
+process.env.BREVO_SENDER_EMAIL = 'tests@example.com';
 await import('../routes/masterRoutes.js');
 const {issueSession, currentSession} = await import('../services/authSession.js');
 const {verifyRefreshToken} = await import('../services/tokenService.js');
@@ -174,4 +175,30 @@ test('expired invitations cannot be claimed', async t => {
   const filter = read.mock.calls[0].arguments[0];
   assert.notEqual(filter.token, token);
   assert.ok(filter.expiresAt.$gt instanceof Date);
+});
+
+test('calendar input accepts real local dates only, including leap years and DST boundaries', async () => {
+  const {getDateInUserTimezoneUTC: parse} = await import('../utils/getUserMidnightUTC.js');
+  assert.equal(parse('2024-02-29','Asia/Kathmandu').toISOString(),'2024-02-28T18:15:00.000Z');
+  for (const date of ['2023-02-29','2024-04-31','2024-01','20240229','2024-02-29T23:59:59Z','2024-W01-1']) {
+    assert.equal(parse(date,'UTC'),null,date);
+  }
+  assert.equal(parse('2011-12-30','Pacific/Apia'),null);
+  const ny = date => parse(date,'America/New_York').getTime();
+  assert.equal(ny('2026-03-09')-ny('2026-03-08'),23*3600000);
+  assert.equal(ny('2026-11-02')-ny('2026-11-01'),25*3600000);
+});
+
+test('summary windows respect local days across DST and the 30-day cutoff', async () => {
+  const {summarize} = await import('../utils/voteSummaryUtil.js');
+  for (const date of ['2026-03-10','2026-11-03']) {
+    const today = DateTime.fromISO(date,{zone:'America/New_York'});
+    for(const age of [0,1,5,6,7,28,29,30,90]){
+      const createdAt = today.minus({days:age}).plus({hours:12}).toJSDate();
+      const result = summarize({createdAt},{weeklyCount:1,monthlyCount:1},today);
+      assert.equal(result.weeklyConsistency,Math.round(100/Math.min(age+1,7)));
+      assert.equal(result.rollingConsistency,Math.round(100/Math.min(age+1,30)));
+      assert.equal(result.missedYesterday,age>0);
+    }
+  }
 });

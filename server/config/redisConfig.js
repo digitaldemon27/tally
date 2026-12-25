@@ -1,7 +1,5 @@
+import './env.js';
 import { createClient } from 'redis';
-import dotenv from 'dotenv';
-
-dotenv.config({ override: true });
 
 const redisClient = createClient({
     url: process.env.REDIS_URL,

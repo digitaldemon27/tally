@@ -1,5 +1,5 @@
+import { withOwnedIdentity } from "../../services/identityWrites.js";
 import Habit from "../../schema/habitSchema.js";
-import Identity from "../../schema/identitySchema.js";
 import { validateObjectId } from "../../utils/validation.js";
 
 // POST /api/identities/:identityId/habits
@@ -24,24 +24,11 @@ export const createHabitController = async (req, res) => {
             return;
         }
 
-        //verifying ownership — query Identity DB to verify that this identity belongs to the requesting user
-        const identity = await Identity.findOne({ _id: identityId, userId });
-
-        //if identity is not found or is owned by another user
-        if (!identity) {
-            return res.status(404).json({
-                success: false,
-                message: "Identity not found or unauthorized to create habit under it"
-            });
-        }
-
-        //saving the habit — creating a new habit record linked to this identity and user
-        const newHabit = await Habit.create({
-            totalVotes: 0,
-            userId,
-            identityId,
-            name
+        const newHabit = await withOwnedIdentity(identityId, userId, async session => {
+            const [habit] = await Habit.create([{totalVotes: 0, userId, identityId, name, cue:req.body.cue, privateHabit:req.body.privateHabit}], {session});
+            return habit;
         });
+        if (!newHabit) return res.status(404).json({success: false, message: "Identity not found"});
 
         //return the successful response with a 201 status code along with the habit document
         return res.status(201).json({

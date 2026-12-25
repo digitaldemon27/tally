@@ -30,10 +30,7 @@ export const verifyTokenStatus = async (req, res) => {
             });
         }
 
-        //if above condition fails it means token exists in the redis , extend the time to live to 10 minutes to give them 
-        //window to enter the password and once they click on the "set password" button in the frontend we will clean up the redis
-        await redisClient.expire(key, 600, "LT");
-
+        // Keep the original signup expiry even on repeated verification.
         //Parse the stringified JSON back into a JavaScript object
         const parsedPayload = JSON.parse(token_exist);
 

@@ -5,9 +5,10 @@ import { z } from "zod";
  * Validates the `identityId`, `habitId`, and optionally `note`.
  */
 export const castVoteSchema = z.object({
-  identityId: z.string({ required_error: "identityId is required" }),
-  habitId: z.string({ required_error: "habitId is required" }),
-  note: z.string().optional()
+  date: z.string().optional(),
+  identityId: z.string().regex(/^[a-f0-9]{24}$/i, "Invalid identityId"),
+  habitId: z.string().regex(/^[a-f0-9]{24}$/i, "Invalid habitId"),
+  note: z.string().max(2000).optional()
 });
 
 /**
@@ -15,5 +16,5 @@ export const castVoteSchema = z.object({
  * Validates that only `note` can be updated.
  */
 export const editVoteSchema = z.object({
-  note: z.string().optional()
+  note: z.string().max(2000)
 });

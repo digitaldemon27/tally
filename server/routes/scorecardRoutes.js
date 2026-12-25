@@ -1,3 +1,4 @@
+import { validateObjectId } from "../middleware/validateObjectId.js";
 import express from "express";
 import { authenticateJWT } from "../middleware/authenticate.js";
 import validate from "../middleware/validate.js";
@@ -13,9 +14,9 @@ import { requireTimezone } from "../middleware/requireTimezone.js";
 const router = express.Router();
 
 router.post("/", authenticateJWT, requireTimezone, validate(createEntrySchema), createEntryController);
-router.patch("/:entryId", authenticateJWT, requireTimezone, validate(editEntrySchema), editEntryController);
+router.patch("/:entryId", authenticateJWT, validateObjectId, requireTimezone, validate(editEntrySchema), editEntryController);
 router.delete("/", authenticateJWT, requireTimezone, deleteBulkEntriesController);
-router.delete("/:entryId", authenticateJWT, requireTimezone, deleteEntryController);
+router.delete("/:entryId", authenticateJWT, validateObjectId, requireTimezone, deleteEntryController);
 
 // /today MUST be registered before /:date — Express matches top-to-bottom, and /:date would capture
 // the literal string "today" as a param value if this order were reversed, breaking this route entirely.

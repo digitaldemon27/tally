@@ -48,7 +48,7 @@ export const archiveHabitToggle = async (req, res) => {
         const updatedHabit = await Habit.findOneAndUpdate(
             { _id: id, userId },
             { isArchived },
-            { new: true } //to return the new updated document
+            { returnDocument: "after" } //to return the new updated document
         );
 
         // If habit is not found or user unauthorized
@@ -97,7 +97,10 @@ export const archiveBulkHabits = async (req, res) => {
         });
     }
 
-    const targetArchived = isArchived !== undefined ? Boolean(isArchived) : true;
+    if (isArchived !== undefined && typeof isArchived !== 'boolean') {
+        return res.status(400).json({success: false, message: 'isArchived must be a boolean'});
+    }
+    const targetArchived = isArchived ?? true;
 
     try {
         const result = await Habit.updateMany(

@@ -10,9 +10,10 @@ const scorecardEntrySchema = new mongoose.Schema({
     },
     note: {
         type: String,
-        required: [true, "Note is required"],
+        default: "",
         trim: true // the behavior text the user typed
     },
+    helped:String, blocked:String, mood:String,
     label: {
         type: String,
         required: [true, "Label is required"],

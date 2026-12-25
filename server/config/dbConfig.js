@@ -1,7 +1,5 @@
+import './env.js';
 import mongoose from "mongoose";
-import dotenv from "dotenv";
-
-dotenv.config();
 
 const clusterUrl = process.env.MONGODB_URL;
 

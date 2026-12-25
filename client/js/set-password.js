@@ -134,12 +134,13 @@ function initSetPasswordForm() {
           })
         });
 
+        history.replaceState(null, '', location.pathname);
         formBody.style.display = 'none';
         formSuccess.classList.add('visible');
         formSuccess.focus();
 
         setTimeout(() => {
-          window.location.href = 'login.html';
+          window.location.replace('login.html');
         }, 1500);
 
       } else {
@@ -157,12 +158,13 @@ function initSetPasswordForm() {
           setAuthToken(data.accessToken);
         }
 
+        history.replaceState(null, '', location.pathname);
         formBody.style.display = 'none';
         formSuccess.classList.add('visible');
         formSuccess.focus();
 
         setTimeout(() => {
-          window.location.href = sessionStorage.getItem('pendingBuddy') ? 'buddy-claim.html' : 'dashboard.html';
+          window.location.replace(sessionStorage.getItem('pendingBuddy') ? 'buddy-claim.html' : 'today.html');
         }, 1500);
       }
 

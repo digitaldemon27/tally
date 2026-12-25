@@ -32,7 +32,7 @@ export const getBuddyDashboardController = async (req, res) => {
             { $unwind: "$identity" },
             {
                 $project: {
-                    identityId: 1,
+                    identityId: 1, requestedAt: 1, checkDay:1, accepted:1,
                     ownerName: "$owner.username", // User schema uses "username" not "name"
                     identityName: "$identity.name"
                 }

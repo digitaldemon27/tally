@@ -11,10 +11,10 @@ async function updateCount(habit, delta, session) {
     await Habit.updateOne({_id: habit._id}, {$set: {totalVotes}}, {session});
 }
 
-export function recordVote(data) {
+export function recordVote(data, end) {
     return Habit.db.transaction(async session => {
         const habit = await Habit.findOne({_id: data.habitId, userId: data.userId,
-            identityId: data.identityId, isArchived: false}).session(session);
+            identityId: data.identityId, ...(end ? {createdAt:{$lt:end}} : {}), isArchived: false}).session(session);
         if (!habit) return null;
         const [vote] = await HabitLog.create([data], {session});
         await updateCount(habit, 1, session);

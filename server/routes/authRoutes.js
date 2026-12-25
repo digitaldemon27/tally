@@ -20,7 +20,7 @@ router.use(["/login", "/register", "/forgot-password", "/reset-password", "/set-
     limit("auth", 40, 60),
     limit("account", 10, 600, req => String(req.body?.email || req.ip).trim().toLowerCase()));
 router.post("/register" , validate(signupSchema), registerUser);
-router.post("/verify-token", verifyTokenStatus);
+router.post("/verify-token", validate(z.object({token: z.string().regex(/^[a-f0-9]{64}$/)})), verifyTokenStatus);
 router.post("/set-password", validate(setPasswordSchema), setPassword);
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password", validate(z.object({token: z.string().length(64), password: setPasswordSchema.shape.password})), resetPassword);

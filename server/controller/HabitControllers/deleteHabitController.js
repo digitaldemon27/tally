@@ -27,55 +27,12 @@ export const deleteBulkHabits = async (req, res) => {
         });
     }
 
-    try {
-        const session = await clusterConnection.startSession();
-        session.startTransaction();
-
-        try {
-            // Delete all vote logs tied to these habits, scoped to this user.
-            // No identityId filter needed here — habitId scoped to userId is sufficient.
-            const logResult = await HabitLog.deleteMany({ habitId: { $in: habitIds }, userId }, { session });
-
-            // Delete the habits themselves, ownership check combined directly into the filter.
-            // not using a loop to iterate all the habitIds , executing a single atomic batch operation instead of triggering multiple expensive database round-trips.
-            const habitResult = await Habit.deleteMany({ _id: { $in: habitIds }, userId }, { session });
-
-            // Handle the case where the IDs are correctly formatted, but none exist in the DB 
-            // OR they exist but belong to a different user (middleware userId mismatch).
-            if (habitResult.deletedCount === 0) {
-                // If 0 -> habits did not exist or were not owned by this user.
-                // Aborting the transaction automatically rolls back any deleted HabitLogs.
-                await session.abortTransaction();
-                return res.status(404).json({
-                    success: false,
-                    message: "No matching habits found to delete"
-                });
-            }
-
-            // Proceed to commit if habits were successfully deleted.
-            await session.commitTransaction();
-
-            // Return success response with processed count
-            return res.status(200).json({
-                success: true,
-                message: "Selected habits processed successfully",
-                deletedCount: habitResult.deletedCount, // Will show exactly how many were actually deleted
-                deletedLogsCount: logResult.deletedCount
-            });
-        } catch (txError) {
-            await session.abortTransaction();
-            throw txError;
-        } finally {
-            session.endSession();
-        }
-    } catch (error) {
-        // Log the internal error stack trace
-        console.error("error occurred while deleting habits:", error.message);
-
-        // Return clean internal server error response
-        return res.status(500).json({
-            success: false,
-            message: "internal server error"
-        });
-    }
+    const counts = await clusterConnection.transaction(async session => {
+        const habits = await Habit.deleteMany({_id: {$in: habitIds}, userId}, {session});
+        if (!habits.deletedCount) return null;
+        const logs = await HabitLog.deleteMany({habitId: {$in: habitIds}, userId}, {session});
+        return {deletedCount: habits.deletedCount, deletedLogsCount: logs.deletedCount};
+    });
+    if (!counts) return res.status(404).json({success: false, message: "No matching habits found"});
+    return res.json({success: true, ...counts, message: "Selected habits deleted successfully"});
 };

@@ -19,7 +19,7 @@
   <header>
     <nav class="site-nav" role="navigation" aria-label="Main navigation">
       <div class="nav-inner container">
-        <a href="/" class="nav-logo" aria-label="Tally home">
+        <a href="today.html" class="nav-logo" aria-label="Tally home">
           <span class="tally-mark" aria-hidden="true">
             <svg width="22" height="20" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <line x1="2"  y1="2" x2="2"  y2="18" stroke="#3D6B4F" stroke-width="2.5" stroke-linecap="round"/>
@@ -32,8 +32,9 @@
           Tally
         </a>
         <ul class="nav-links" role="list">
-          <li><a href="dashboard.html" class="nav-link">← Dashboard</a></li>
-          <li><a href="scorecard.html" class="nav-link">Scorecard</a></li>
+          <li><a href="today.html" class="nav-link">Today</a></li>
+          <li><a href="dashboard.html" class="nav-link">← Identities</a></li>
+          <li><a href="scorecard.html" class="nav-link">Reflection</a></li>
           <li><button class="btn btn-ghost" id="nav-logout-btn" type="button">Sign out</button></li>
         </ul>
       </div>
@@ -54,7 +55,6 @@
             <p class="section-subtitle" id="identity-detail-description" style="margin-bottom:var(--space-4); max-width:52ch;"></p>
             <div class="identity-detail-actions">
               <button class="btn btn-ghost" id="edit-identity-btn"   type="button" style="display:none;">Edit identity</button>
-              <button class="btn btn-ghost btn-danger-ghost" id="delete-identity-btn" type="button" style="display:none;">Delete identity</button>
               <button class="btn btn-secondary" id="ai-insights-btn" type="button" style="display:none; margin-left:var(--space-2);">✨ Get AI Insights</button>
             </div>
           </div>
@@ -66,6 +66,18 @@
           </div>
         </div>
 
+        <details class="t-panel" id="journey">
+          <summary id="journey-summary">Lifetime votes and milestones</summary>
+          <ol id="milestones" class="stack"></ol>
+          <button class="btn btn-secondary" id="share-milestone" hidden>Copy milestone</button>
+          <button class="btn btn-primary" id="download-milestone" hidden>Save milestone card</button>
+        </details>
+        <details class="t-panel" id="settings">
+          <summary>Identity settings</summary>
+          <p>Archiving a habit keeps its votes. Deleting this identity removes all of its habits and votes.</p>
+          <button class="btn btn-ghost btn-danger-ghost" id="delete-identity-btn" type="button">Delete identity</button>
+        </details>
+        <p class="t-note">Get AI Insights sends this identity and active habit names, IDs and vote statistics to Gemini. Reflections and routine cues stay out of the request.</p>
         <!-- AI Insights Container -->
         <div id="ai-insights-container" style="display:none; margin-bottom:var(--space-6);" class="card-tally reveal-item">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:var(--space-3);">
@@ -149,6 +161,10 @@
         </div>
 
 
+        <label class="stack">After… (optional)
+          <input class="field-input" id="habit-cue" maxlength="100" placeholder="my morning coffee">
+        </label>
+        <label class="t-note"><input id="habit-private" type="checkbox"> Hide this habit and its votes from buddies</label>
         <input type="hidden" id="habit-edit-id" value="" />
 
         <div class="form-submit-row">
@@ -212,21 +228,19 @@
       <div class="footer-inner">
         <div>
           <p class="footer-logo">Tally</p>
-          <p class="footer-tagline">An identity-based habit tracker.<br>Votes only ever accumulate.</p>
+          <p class="footer-tagline">An identity-based habit tracker.<br>A missed day keeps your progress intact.</p>
         </div>
         <div>
           <p class="footer-col-title">Product</p>
           <ul class="footer-links" role="list">
-            <li><a href="dashboard.html" class="footer-link">Dashboard</a></li>
+            <li><a href="dashboard.html" class="footer-link">Identities</a></li>
             <li><a href="/#how-it-works"  class="footer-link">How it works</a></li>
           </ul>
         </div>
         <div>
           <p class="footer-col-title">Approach</p>
           <ul class="footer-links" role="list">
-            <li><a href="#" class="footer-link">Our philosophy</a></li>
-            <li><a href="#" class="footer-link">Privacy</a></li>
-            <li><a href="#" class="footer-link">Terms</a></li>
+            <li><a href="index.html#how-it-works" class="footer-link">Our philosophy</a></li>
           </ul>
         </div>
       </div>

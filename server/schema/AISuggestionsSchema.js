@@ -35,6 +35,7 @@ export const aiResponseSchema = z.object({
     habitSuggestions: z.array(
         z.object({
             habitId: z.string().max(2000),
+            cue: z.string().trim().max(100).optional(),
             category: z.enum(["consistency", "improvement"]),
             title: z.string().max(2000),
             message: z.string().max(2000)

@@ -9,16 +9,19 @@ import { editVote } from "../controller/VoteControllers/editVoteController.js";
 import { getVoteSummary } from "../controller/VoteControllers/getVoteSummaryController.js";
 import { requireTimezone } from "../middleware/requireTimezone.js";
 
+import {getDays,selectVoteDate} from '../controller/VoteControllers/days.js';
 const router = express.Router();
+router.get('/days', authenticateJWT, requireTimezone, getDays);
+router.delete('/day', authenticateJWT, requireTimezone, selectVoteDate, deleteTodayVote);
 
 // POST /votes - Cast Vote
-router.post("/", authenticateJWT, requireTimezone, validate(castVoteSchema), castVote);
+router.post("/", authenticateJWT, requireTimezone, validate(castVoteSchema), selectVoteDate, castVote);
 
 // GET /votes/summary - Weekly and Monthly Vote Summary (must be defined before /:id to avoid Express matching "summary" as an id param)
 router.get("/summary", authenticateJWT, requireTimezone, getVoteSummary);
 
 // DELETE /votes/today - Remove today's vote for a habit (reversible process)
-router.delete("/today", authenticateJWT, requireTimezone, deleteTodayVote);
+router.delete("/today", authenticateJWT, requireTimezone, selectVoteDate, deleteTodayVote);
 
 // DELETE /votes/:id - Delete Vote
 router.delete("/:id", authenticateJWT, requireTimezone, validateObjectId, deleteVote);

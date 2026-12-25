@@ -4,7 +4,7 @@ import ScorecardEntry from "../../schema/ScorecardEntry.js";
 export const editEntryController = async (req, res) => {
     const { entryId } = req.params;
     // note and label are already validated by Zod middleware — safe to destructure directly
-    const { note, label } = req.body;
+
     const userId = req.user.id || req.user.userId;
 
     // only today's entries can be edited — use timezone-aware today from middleware
@@ -15,8 +15,8 @@ export const editEntryController = async (req, res) => {
         // If null — covers not found, not owned, or not today's entry — deliberately not distinguishing which
         const updated = await ScorecardEntry.findOneAndUpdate(
             { _id: entryId, userId, date: todayNormalized },
-            { note, label },
-            { new: true }
+            {$set:req.body},
+            { returnDocument: "after" }
         );
 
         if (!updated) {
