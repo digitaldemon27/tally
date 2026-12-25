@@ -56,8 +56,15 @@ export async function deliverNext() {
     const mail = JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString());
     await sendEmail(mail);
     await Job.deleteOne(filter);
-  } catch {
-    console.error('Mail delivery failed', job.id, job.attempts);
+  } catch (error) {
+    const safeCode = value => typeof value === 'string' && /^[A-Za-z][A-Za-z_]{1,47}$/.test(value)
+      ? value : undefined;
+    const status = error?.statusCode ?? error?.status;
+    console.error('Mail delivery failed', job.id, job.attempts, {
+      status: Number.isInteger(status) ? status : undefined,
+      code: safeCode(error?.body?.code) ?? safeCode(error?.cause?.code) ?? safeCode(error?.code),
+      name: safeCode(error?.name)
+    });
     await Job.updateOne(filter, {$set: {due: new Date(Date.now() + 5000 * 2 ** job.attempts)}});
   }
   return true;
